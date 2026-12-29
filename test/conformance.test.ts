@@ -5,17 +5,30 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  APPLICABILITIES,
+  Baseline,
+  CLASSIFICATIONS,
   LEVELS,
   PreconoValidationError,
   Registry,
   SCHEMA_VERSION,
   SEVERITIES,
   STATUSES,
+  applyPolicy,
+  attestation,
   canonicalJson,
   channelToJson,
+  contentKey,
+  correlationIdFromEnv,
+  decodeStream,
+  describeProfile,
   diagnosticToJson,
   diagnosticsToJson,
+  encodeStream,
   enumValues,
+  escalateMultiplicity,
+  evaluatePolicy,
+  filterByArtifacts,
   locationToJson,
   logEventToJson,
   parseChannel,
@@ -23,6 +36,18 @@ import {
   parseDiagnostics,
   parseLocation,
   parseLogEvent,
+  parsePolicy,
+  parseProvenance,
+  parseStreamEnvelope,
+  policyToJson,
+  profileDigest,
+  provenanceToJson,
+  sinkFromEnv,
+  streamEnvelopeToJson,
+  toLsp,
+  toLspCodeActions,
+  toOtlp,
+  toSarif,
   validate,
   validateProfile,
   validateWithRegistry,
@@ -66,6 +91,12 @@ function parseTarget(target: string, input: unknown): unknown {
       return logEventToJson(parseLogEvent(input));
     case "diagnostics":
       return diagnosticsToJson(parseDiagnostics(input));
+    case "provenance":
+      return provenanceToJson(parseProvenance(input));
+    case "stream_envelope":
+      return streamEnvelopeToJson(parseStreamEnvelope(input));
+    case "policy":
+      return policyToJson(parsePolicy(input));
     default:
       throw new Error(`unknown target ${target}`);
   }
@@ -93,6 +124,10 @@ function parseAndUnmapped(target: string, input: unknown): [unknown, unknown] {
       const model = parseDiagnostics(input);
       return [diagnosticsToJson(model), model.unmapped];
     }
+    case "stream_envelope": {
+      const model = parseStreamEnvelope(input);
+      return [streamEnvelopeToJson(model), model.unmapped];
+    }
     default:
       throw new Error(`target ${target} has no unmapped surface`);
   }
@@ -101,6 +136,15 @@ function parseAndUnmapped(target: string, input: unknown): [unknown, unknown] {
 test("manifest matches schema version", () => {
   const manifest = load("manifest.json");
   assert.equal(manifest.schema_version, SCHEMA_VERSION);
+});
+
+test("manifest lists existing vector files", () => {
+  const manifest = load("manifest.json");
+  const files = Object.values<string>(manifest.files);
+  assert.equal(files.length, 12);
+  for (const file of files) {
+    assert.ok(fs.existsSync(path.join(suiteDir, file)), file);
+  }
 });
 
 test("valid vectors", () => {
@@ -162,8 +206,93 @@ test("enum vectors and schema parity", () => {
     severity: SEVERITIES,
     level: LEVELS,
     status: STATUSES,
+    classification: CLASSIFICATIONS,
+    applicability: APPLICABILITIES,
   };
   const schemaEnums = JSON.parse(fs.readFileSync(schemaEnumsPath, "utf8")).enums;
+
+  const placements: Record<
+    string,
+    (rejected: string) => Array<{ target: string; input: Record<string, unknown>; pointer: string }>
+  > = {
+    severity: (rejected) => [
+      {
+        target: "diagnostic",
+        input: { code: "ACME_PARSE_ERROR", severity: rejected, message: "m", source: "acme" },
+        pointer: "/severity",
+      },
+    ],
+    level: (rejected) => [
+      {
+        target: "channel",
+        input: { name: "globex.compile", level: rejected, source: "globex" },
+        pointer: "/level",
+      },
+      {
+        target: "log_event",
+        input: {
+          timestamp: "2026-12-29T02:00:00Z",
+          channel: "globex.compile",
+          level: rejected,
+        },
+        pointer: "/level",
+      },
+    ],
+    status: (rejected) => [
+      {
+        target: "diagnostic",
+        input: {
+          code: "ACME_PARSE_ERROR",
+          severity: "error",
+          message: "m",
+          source: "acme",
+          status: rejected,
+        },
+        pointer: "/status",
+      },
+    ],
+    classification: (rejected) => [
+      {
+        target: "diagnostic",
+        input: {
+          code: "ACME_PARSE_ERROR",
+          severity: "error",
+          message: "m",
+          source: "acme",
+          classification: rejected,
+        },
+        pointer: "/classification",
+      },
+      {
+        target: "channel",
+        input: { name: "globex.compile", level: "info", source: "globex", classification: rejected },
+        pointer: "/classification",
+      },
+      {
+        target: "log_event",
+        input: {
+          timestamp: "2026-12-29T02:00:00Z",
+          channel: "globex.compile",
+          level: "info",
+          classification: rejected,
+        },
+        pointer: "/classification",
+      },
+    ],
+    applicability: (rejected) => [
+      {
+        target: "diagnostic",
+        input: {
+          code: "ACME_PARSE_ERROR",
+          severity: "error",
+          message: "m",
+          source: "acme",
+          fix: { applicability: rejected, edits: [] },
+        },
+        pointer: "/fix/applicability",
+      },
+    ],
+  };
 
   for (const [name, entry] of Object.entries<any>(doc.enums)) {
     assert.deepEqual([...vocabularies[name]], entry.accepted, name);
@@ -171,33 +300,13 @@ test("enum vectors and schema parity", () => {
     assert.deepEqual(schemaEnums[name].values, entry.accepted, `${name} vs enums.json`);
 
     for (const rejected of entry.rejected as string[]) {
-      let target: string;
-      let input: Record<string, unknown>;
-      let pointer: string;
-      if (name === "severity") {
-        target = "diagnostic";
-        input = { code: "ACME_PARSE_ERROR", severity: rejected, message: "m", source: "acme" };
-        pointer = "/severity";
-      } else if (name === "status") {
-        target = "diagnostic";
-        input = {
-          code: "ACME_PARSE_ERROR",
-          severity: "error",
-          message: "m",
-          source: "acme",
-          status: rejected,
-        };
-        pointer = "/status";
-      } else {
-        target = "channel";
-        input = { name: "globex.compile", level: rejected, source: "globex" };
-        pointer = "/level";
+      for (const placement of placements[name](rejected)) {
+        const pairs = errorPairs(validate(placement.target, placement.input));
+        assert.ok(
+          pairs.some(([p, k]) => p === placement.pointer && k === "enum"),
+          `${name} rejected value ${JSON.stringify(rejected)} on ${placement.target}`,
+        );
       }
-      const pairs = errorPairs(validate(target, input));
-      assert.ok(
-        pairs.some(([p, k]) => p === pointer && k === "enum"),
-        `${name} rejected value ${JSON.stringify(rejected)}`,
-      );
     }
   }
 });
@@ -212,7 +321,9 @@ test("profile vectors", () => {
       errors = validateProfile(profile);
     } else {
       const registered = vector.profile_refs.map((ref: string) => doc.profiles[ref]);
-      errors = validateWithRegistry(vector.target, vector.input, registered);
+      errors = validateWithRegistry(vector.target, vector.input, registered, {
+        strict: vector.strict === true,
+      });
     }
     assertExpected(vector.id, errors, vector.errors);
   }
@@ -250,4 +361,133 @@ test("registry leaves plain location fields free-form", () => {
     [doc.profiles.example],
   );
   assert.deepEqual(errors, []);
+});
+
+test("projection vectors", () => {
+  for (const vector of load("vectors/projections.json").cases) {
+    let output: unknown;
+    switch (vector.target) {
+      case "sarif":
+        output = toSarif(vector.input);
+        break;
+      case "lsp":
+        output = toLsp(vector.input, vector.documents ?? {});
+        break;
+      case "lsp_code_actions":
+        output = toLspCodeActions(vector.input, vector.documents ?? {});
+        break;
+      case "otlp":
+        output = toOtlp(vector.input);
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown projection target ${vector.target}`);
+    }
+    assert.deepEqual(output, vector.output, vector.id);
+  }
+});
+
+test("derived vectors", () => {
+  for (const vector of load("vectors/derived.json").cases) {
+    switch (vector.operation) {
+      case "content_key":
+        assert.equal(contentKey(vector.input, vector.input_digest), vector.output, vector.id);
+        break;
+      case "filter_by_artifacts": {
+        const filtered = filterByArtifacts(vector.input, vector.artifacts).map(diagnosticToJson);
+        assert.deepEqual(filtered, vector.output, vector.id);
+        break;
+      }
+      case "baseline_diff": {
+        const baseline = Baseline.fromObject(vector.baseline);
+        const diff = baseline.diff(vector.input, vector.input_digest);
+        assert.deepEqual(diff, vector.output, vector.id);
+        break;
+      }
+      case "baseline_update": {
+        const baseline = Baseline.fromObject(vector.baseline ?? { schema_version: "0.3.0", keys: {} });
+        const updated = baseline.update(vector.input, vector.input_digest);
+        assert.deepEqual(updated.toObject(), vector.output, vector.id);
+        break;
+      }
+      case "escalate_multiplicity": {
+        const escalated = escalateMultiplicity(vector.input, vector.input_digest).map(
+          diagnosticToJson,
+        );
+        assert.deepEqual(escalated, vector.output, vector.id);
+        break;
+      }
+      case "profile_digest":
+        assert.equal(profileDigest(vector.input), vector.output, vector.id);
+        break;
+      case "attestation":
+        assert.deepEqual(
+          attestation(vector.input, vector.tool, vector.input_digest),
+          vector.output,
+          vector.id,
+        );
+        break;
+      case "resolve_code": {
+        const registry = new Registry(vector.profiles);
+        assert.equal(registry.resolveCode(vector.code), vector.output, vector.id);
+        break;
+      }
+      case "describe_profile":
+        assert.deepEqual(describeProfile(vector.input), vector.output, vector.id);
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown derived operation ${vector.operation}`);
+    }
+  }
+});
+
+test("policy vectors", () => {
+  for (const vector of load("vectors/policy.json").cases) {
+    switch (vector.operation) {
+      case "evaluate_policy":
+        assert.deepEqual(
+          evaluatePolicy(vector.policy, vector.message, vector.now),
+          vector.output,
+          vector.id,
+        );
+        break;
+      case "apply_policy":
+        assert.deepEqual(
+          applyPolicy(vector.policy, vector.messages, vector.now),
+          vector.output,
+          vector.id,
+        );
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown policy operation ${vector.operation}`);
+    }
+  }
+});
+
+test("stream vectors", () => {
+  for (const vector of load("vectors/stream.json").cases) {
+    switch (vector.operation) {
+      case "encode_stream": {
+        const options = vector.options ?? {};
+        const encoded = encodeStream(vector.input, {
+          process: options.process,
+          correlation_id: options.correlation_id,
+          timestamp: options.timestamp,
+          start_seq: options.start_seq,
+        });
+        assert.equal(encoded, vector.output, vector.id);
+        break;
+      }
+      case "decode_stream":
+        assert.deepEqual(decodeStream(vector.input), vector.output, vector.id);
+        break;
+      case "sink_from_env":
+        assert.equal(sinkFromEnv(vector.env), vector.output, vector.id);
+        break;
+      case "correlation_id_from_env":
+        assert.equal(correlationIdFromEnv(vector.env), vector.output, vector.id);
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown stream operation ${vector.operation}`);
+    }
+  }
 });

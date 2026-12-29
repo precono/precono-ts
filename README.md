@@ -3,16 +3,17 @@
 TypeScript runtime for **Precono** — the shared core data model for harmonized
 diagnostics and logging channels in multi-library toolchains.
 
-Stdlib only: `node:fs`, `node:path`, `node:url` (no runtime dependencies).
+Stdlib only: `node:fs`, `node:path`, `node:url`, `node:crypto` (no runtime
+dependencies).
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/` | Typed models, schema loader, validation engine, registry. |
+| `src/` | Typed models, schema loader, validation engine, registry, policy, projections, stream helpers and CLI. |
 | `precono-schema/` | Submodule: `precono/precono-schema` (JSON Schema, enums, dictionary, profiles). |
 | `testsuite/` | Submodule: `precono/precono-testsuite` (shared conformance vectors). |
-| `test/` | `node --test` suite running the shared vectors plus model tests. |
+| `test/` | `node --test` suite running the shared vectors plus model/API/CLI tests. |
 
 ## Usage
 
@@ -31,7 +32,7 @@ const diagnostic = parseDiagnostic({
   source: "acme",
 });
 
-diagnostic.schema_version; // SCHEMA_VERSION === "0.2.0"
+diagnostic.schema_version; // SCHEMA_VERSION === "0.3.0"
 diagnosticToJson(diagnostic); // includes schema_version
 
 validate("diagnostic", {
@@ -43,15 +44,130 @@ validate("diagnostic", {
 // [{ pointer: "/severity", keyword: "enum" }]
 ```
 
-Models: `Diagnostic`, `Location` (`Position`, `Range`), `RelatedDiagnostic`, `Channel`,
-`LogEvent`, `Diagnostics` (interfaces with `parse*` / `*ToJson` functions).
-Unknown top-level fields are preserved in `unmapped` and written back at the
-top level on serialization.
+Models: `Diagnostic` (with `classification` and `fix`), `Fix`/`FixEdit`,
+`Location` (`Position`, `Range`), `RelatedDiagnostic`, `Channel`, `LogEvent`,
+`Diagnostics` (with `provenance`), `Provenance`, `StreamEnvelope` (interfaces
+with `parse*` / `*ToJson` functions). Unknown top-level fields are preserved in
+`unmapped` and written back at the top level on serialization. Unknown fields
+inside `fix` or `provenance` stay inside that attribute.
 
-Validation API: `validate(target, value)`, `validateProfile(profile)`,
-`validateWithRegistry(target, value, profiles)`, `Registry`. Shared enum
-vocabularies: `SEVERITIES`, `LEVELS`, `STATUSES` (kept in sync with
-`schema/enums.json` by the conformance test).
+Validation API: `validate(target, value)` (targets: `diagnostic`, `location`,
+`channel`, `log_event`, `diagnostics`, `provenance`, `stream_envelope`,
+`policy`, `profile`), `validateProfile(profile)`,
+`validateWithRegistry(target, value, profiles, { strict })`, `Registry`.
+Shared enum vocabularies: `SEVERITIES`, `LEVELS`, `STATUSES`,
+`CLASSIFICATIONS`, `APPLICABILITIES` (kept in sync with `schema/enums.json` by
+the conformance test).
+
+`validate("stream_envelope", value)` validates the envelope and then the
+wrapped `message` against the message target detected from its fields
+(`diagnostic`, `log_event`, `diagnostics` or `channel`); errors inside the
+message are reported at `/message/<pointer>`.
+
+## Profiles and registry
+
+`validateWithRegistry(target, value, profiles, options)` and
+`Registry.validate(target, value, options)` accept `{ strict: true }` for
+strict code-lifecycle checks (`unknown_code`, `deprecated_code`). Non-strict
+behavior validates source ownership, code namespace, metadata and Location
+extension declarations.
+
+```ts
+import { Registry, describeProfile, profileDigest } from "precono";
+
+const registry = new Registry([profile]);
+registry.sources();
+registry.codes();
+registry.extensions();
+registry.channels();
+registry.resolveCode("ACME_LEGACY_PARSE_ERROR"); // "ACME_PARSE_ERROR" | null
+registry.describeProfile(profile); // { profile, profile_version, source, schema_version, codes, channels, extensions, code_prefixes }
+describeProfile(profile);
+profileDigest(profile); // SHA-256 hex of canonical JSON without `signature`
+```
+
+## Policy
+
+```ts
+import {
+  parseFilter,
+  parseRouting,
+  parsePolicy,
+  evaluatePolicy,
+  applyPolicy,
+} from "precono";
+
+const policy = parsePolicy(policyJson); // schema + filter/routing grammar
+evaluatePolicy(policy, message, "2026-12-29T00:00:00Z");
+// { emit, sinks, severity, reason }
+applyPolicy(policy, messages, now); // budget.max applied in order
+```
+
+Selectors match candidate names (Diagnostic: `[code, source]`; LogEvent:
+`[channel, first channel segment]`; Channel: `[name, source]`); the most
+specific selector wins and ties go to the last occurrence. Filter, escalation
+(before filter), suppression (expiry compared as instants) and deterministic
+sampling over the RFC 8785 canonical message are evaluated in that order.
+
+## Derived computations
+
+```ts
+import {
+  contentKey,
+  filterByArtifacts,
+  Baseline,
+  escalateMultiplicity,
+  attestation,
+} from "precono";
+
+contentKey(diagnostic, inputDigest?); // SHA-256 hex of canonical {code, input_digest?, location?}
+filterByArtifacts(diagnostics, ["file:///work/a.adoc"]);
+const baseline = Baseline.fromJson(text); // or Baseline.fromObject
+baseline.diff(diagnostics, inputDigest?); // { new, resolved, unchanged, counts }
+baseline.update(diagnostics, inputDigest?); // new Baseline
+baseline.toJson();
+escalateMultiplicity(diagnostics, inputDigest?);
+attestation(diagnosticsPayload, { name: "acme", version: "1.2.3" }, inputDigest);
+```
+
+## Projections
+
+```ts
+import { toSarif, toLsp, toLspCodeActions, toOtlp } from "precono";
+
+toSarif(diagnosticsPayload); // SARIF 2.1.0 log
+toLsp(diagnosticsPayload, documents?); // LSP 3.17 Diagnostic[]
+toLspCodeActions(diagnosticsPayload, documents?); // LSP quick-fix CodeAction[]
+toOtlp(diagnosticsPayload); // OTLP JSON logs
+```
+
+## Classification and redaction
+
+```ts
+import {
+  CLASSIFICATIONS,
+  mostRestrictiveClassification,
+  resolveMessageClassification,
+  redactDiagnostic,
+  redactLogEvent,
+  redactChannel,
+  redactMessage,
+  restrictSinks,
+  sinkAllowsClassification,
+} from "precono";
+
+mostRestrictiveClassification("public", "private"); // "private"
+resolveMessageClassification(diagnostic, profiles); // most restrictive label in scope
+redactDiagnostic(diagnostic, "internal"); // values above max become "[redacted]"
+restrictSinks(sinks, "internal", { otlp: "internal" }, "public");
+```
+
+Labels are ordered `public < internal < private < secret`; the most restrictive
+label in scope wins. Redaction replaces `message`, `notes`, `metadata` values,
+location `context`, related messages and fix `rationale` with `"[redacted]"`
+while keeping coordinates and the classification label. Sink restriction maps
+a sink URI or scheme to its highest permitted classification (unlisted sinks
+fall back to the `defaultMax`, default `"public"`).
 
 ## JSONL streams
 
@@ -64,6 +180,10 @@ import {
   parseDiagnosticsJsonl,
   logEventToJsonl,
   parseLogEventJsonl,
+  encodeStream,
+  decodeStream,
+  sinkFromEnv,
+  correlationIdFromEnv,
 } from "precono";
 
 const stream = diagnosticsToJsonl([diagnostic]); // Diagnostics, Diagnostic[], single, or JSON objects
@@ -71,6 +191,16 @@ const diagnostics = parseDiagnosticsJsonl(stream); // Diagnostic[]
 
 const events = logEventToJsonl([event]); // LogEvent[], a single event, or JSON objects
 const logEvents = parseLogEventJsonl(events); // LogEvent[]
+
+const jsonl = encodeStream([diagnostic], {
+  timestamp: "2026-12-29T02:00:00Z",
+  correlation_id: "corr-1",
+  process: { pid: 42, runtime: "node" },
+  start_seq: 0,
+});
+const envelopes = decodeStream(jsonl);
+sinkFromEnv(process.env); // PRECONO_ENDPOINT > PRECONO_SINK > "jsonl://stdout"
+correlationIdFromEnv(process.env); // PRECONO_CORRELATION_ID or TRACEPARENT trace-id or null
 ```
 
 `diagnosticsToJsonl` accepts a `Diagnostics` collection, an array of
@@ -82,6 +212,37 @@ defaults to the current version, unknown top-level fields are captured in
 `unmapped`, and invalid lines throw `PreconoValidationError` (malformed JSON
 throws `SyntaxError`).
 
+`encodeStream` emits canonical JSONL stream envelopes with `schema_version`
+`"0.3.0"`, sequential `seq`, timestamp, optional `correlation_id`/`process` and
+the serialized message. `decodeStream` ignores blank lines, validates and
+parses each envelope and returns the serialized envelopes with defaults
+materialized.
+
+## CLI
+
+The package ships a `precono` binary (`dist/cli.js`, `bin.precono`):
+
+```sh
+precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
+precono canonicalize FILE
+precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+```
+
+- `validate` detects the document type from its fields (`diagnostics`,
+  `channel` + `timestamp`, `severity`/`code`, `name` + `level` + `source`,
+  `message`), runs schema validation and, with `--profile`/`--registry`,
+  registry validation (plus strict code-lifecycle checks with `--strict`).
+  `--profile`/`--registry` files may hold a profile fragment, an array of
+  fragments or a `{"profiles": ...}` registry.
+- `canonicalize` prints the RFC 8785 (JCS) canonical JSON of a file.
+- `collect --merge` reads JSON and JSONL inputs (bare messages, Diagnostics
+  payloads and stream envelopes), takes every Diagnostic in input order and
+  writes one Diagnostics payload (stdout or `--output FILE`).
+
+Profile files are linted for namespace ownership when loaded. Violations are
+printed as `FILE: /pointer [keyword]` on stdout. Exit codes: `0` ok, `1`
+validation/parse error, `2` usage/IO error.
+
 ## Tests
 
 ```sh
@@ -90,16 +251,22 @@ npm install
 npm test
 ```
 
+The conformance test runs every vector file in the `testsuite/` submodule:
+valid, invalid, roundtrip, unmapped, enums, profiles (including strict registry
+cases), JSON-LD, canonical JSON, projections, derived computations, policy and
+stream helpers.
+
 ## Packaging and distribution
 
 ```sh
 npm pack          # builds dist/ and packs precono-<version>.tgz
 ```
 
-The tarball contains the compiled JavaScript and type declarations (`dist/`)
-plus the JSON Schema contract (`precono-schema/schema/`), which the runtime
-locates relative to the installed package, so an installed package is
-self-contained with no runtime dependencies.
+The tarball contains the compiled JavaScript and type declarations (`dist/`,
+including `dist/cli.js`) plus the JSON Schema contract
+(`precono-schema/schema/`), which the runtime locates relative to the installed
+package, so an installed package is self-contained with no runtime
+dependencies.
 
 CI builds and tests the package, packs the tarball, verifies that `dist/` and
 `precono-schema/schema/` are present, installs the tarball in a clean directory
@@ -115,6 +282,19 @@ and pass it as `NODE_AUTH_TOKEN` to the publish step instead.
 
 MIT
 
+## Schema 0.3.0
+
+- Enums: `classification` (`public`, `internal`, `private`, `secret`) and
+  `applicability` (`safe`, `unsafe`, `manual`).
+- `Diagnostic.classification`, `Channel.classification`,
+  `LogEvent.classification` and `Diagnostics.provenance` are first-class
+  attributes; `Diagnostic.fix` carries machine-applicable edits.
+- New targets: `provenance`, `stream_envelope` (with message dispatch) and
+  `policy`; `maximum` is a supported JSON Schema keyword.
+- Profiles gain code lifecycle (`deprecated`, `replacement`, `aliases`),
+  classification labels and a detached `signature` over `profileDigest`.
+- Derived computations, policy evaluation, SARIF/LSP/OTLP projections, stream
+  envelopes and the CLI are described above.
 
 ## Schema 0.2
 

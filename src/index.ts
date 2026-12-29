@@ -2,9 +2,13 @@
 
 export { VERSION, SCHEMA_VERSION } from "./version.js";
 export {
+  APPLICABILITIES,
+  CLASSIFICATIONS,
   LEVELS,
   SEVERITIES,
   STATUSES,
+  type Applicability,
+  type Classification,
   type Level,
   type Severity,
   type Status,
@@ -22,11 +26,15 @@ export {
   schemaVersion,
 } from "./schema.js";
 export {
+  detectMessageTarget,
   isPlainObject,
   jsonTypeMatches,
+  resolveCodeInProfile,
   validate,
   validateProfile,
   validateWithRegistry,
+  type MessageTarget,
+  type RegistryValidationOptions,
 } from "./validation.js";
 export { type Position, parsePosition, positionToJson } from "./position.js";
 export { type Range, parseRange, rangeToJson } from "./range.js";
@@ -37,6 +45,23 @@ export {
   parseRelatedDiagnostic,
   relatedDiagnosticToJson,
 } from "./related-diagnostic.js";
+export {
+  FIX_EDIT_KNOWN_KEYS,
+  FIX_KNOWN_KEYS,
+  type Fix,
+  type FixEdit,
+  parseFix,
+  fixToJson,
+} from "./fix.js";
+export {
+  PROVENANCE_KNOWN_KEYS,
+  PROVENANCE_TOOL_KNOWN_KEYS,
+  type Provenance,
+  type ProvenanceInputDigest,
+  type ProvenanceTool,
+  parseProvenance,
+  provenanceToJson,
+} from "./provenance.js";
 export {
   DIAGNOSTIC_KNOWN_KEYS,
   type Diagnostic,
@@ -62,4 +87,76 @@ export {
   logEventToJsonl,
   parseLogEventJsonl,
 } from "./log-event.js";
-export { Registry } from "./registry.js";
+export {
+  type MessageInput,
+  type MessageModel,
+  isMessageModel,
+  messageToJson,
+  normalizeMessage,
+  parseMessage,
+} from "./message.js";
+export {
+  STREAM_ENVELOPE_KNOWN_KEYS,
+  type StreamEnvelope,
+  parseStreamEnvelope,
+  streamEnvelopeToJson,
+} from "./stream-envelope.js";
+export {
+  type EncodeStreamOptions,
+  correlationIdFromEnv,
+  decodeStream,
+  encodeStream,
+  sinkFromEnv,
+} from "./stream.js";
+export {
+  type DocumentsMap,
+  type DiagnosticsPayload,
+  toLsp,
+  toLspCodeActions,
+  toOtlp,
+  toSarif,
+} from "./projections.js";
+export {
+  type AttestationTool,
+  type BaselineDiff,
+  type BaselineJson,
+  type DiagnosticsListInput,
+  Baseline,
+  attestation,
+  contentKey,
+  escalateMultiplicity,
+  filterByArtifacts,
+  profileDigest,
+} from "./derived.js";
+export {
+  type Policy,
+  type PolicyBudget,
+  type PolicyDecision,
+  type PolicyEscalation,
+  type PolicyFilterRule,
+  type PolicyReason,
+  type PolicyRoutingRule,
+  type PolicySampling,
+  type PolicySuppression,
+  applyPolicy,
+  evaluatePolicy,
+  parseFilter,
+  parsePolicy,
+  parseRouting,
+  policyToJson,
+} from "./policy.js";
+export {
+  REDACTED,
+  classificationRank,
+  classificationWithin,
+  mostRestrictiveClassification,
+  redactChannel,
+  redactDiagnostic,
+  redactLogEvent,
+  redactMessage,
+  resolveMessageClassification,
+  restrictSinks,
+  sinkAllowsClassification,
+  sinkScheme,
+} from "./classification.js";
+export { Registry, describeProfile, type ProfileDescription } from "./registry.js";
