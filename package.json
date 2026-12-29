@@ -12,16 +12,18 @@
     }
   },
   "files": [
-    "dist/"
+    "dist/",
+    "precono-schema/schema/"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && npx tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
-    "prepublishOnly": "npm run build"
+    "prepack": "npm run build"
   },
   "engines": {
     "node": ">=22"
   },
+  "sideEffects": false,
   "license": "MIT",
   "repository": {
     "type": "git",

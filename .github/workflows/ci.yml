@@ -20,3 +20,43 @@ jobs:
           node-version: '24'
       - run: npm install
       - run: npm test
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test
+      - name: Pack the npm tarball and verify its contents
+        run: |
+          npm pack --dry-run
+          npm pack
+          tar -tzf precono-*.tgz | tee pack-contents.txt
+          grep -qx 'package/dist/index.js' pack-contents.txt
+          grep -qx 'package/dist/index.d.ts' pack-contents.txt
+          grep -qx 'package/precono-schema/schema/enums.json' pack-contents.txt
+          grep -qx 'package/precono-schema/schema/diagnostic.schema.json' pack-contents.txt
+      - name: Smoke-test the packed tarball in a clean directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          npm init -y
+          npm install "$GITHUB_WORKSPACE"/precono-*.tgz
+          node --input-type=module -e '
+            import { VERSION, schemaDir, validate } from "precono";
+            const errors = validate("diagnostic", { code: "ACME_PARSE_ERROR", severity: "critical", message: "m", source: "acme" });
+            if (errors.length !== 1 || errors[0].keyword !== "enum") {
+              throw new Error("unexpected validation result: " + JSON.stringify(errors));
+            }
+            console.log("installed precono", VERSION, "schema from", schemaDir());
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: precono-npm-package
+          path: precono-*.tgz
+          if-no-files-found: error
