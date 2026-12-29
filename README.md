@@ -61,6 +61,27 @@ npm install
 npm test
 ```
 
+## Packaging and distribution
+
+```sh
+npm pack          # builds dist/ and packs precono-<version>.tgz
+```
+
+The tarball contains the compiled JavaScript and type declarations (`dist/`)
+plus the JSON Schema contract (`precono-schema/schema/`), which the runtime
+locates relative to the installed package, so an installed package is
+self-contained with no runtime dependencies.
+
+CI builds and tests the package, packs the tarball, verifies that `dist/` and
+`precono-schema/schema/` are present, installs the tarball in a clean directory
+and smoke-tests it, then uploads the tarball as the `precono-npm-package`
+artifact. The Release workflow (`.github/workflows/release.yml`) runs
+`npm publish --provenance --access public` using npm Trusted Publishing (OIDC,
+`id-token: write`); the repository must be registered as a trusted publisher
+for the `precono` package on npmjs.com (workflow `release.yml`, environment
+`release`). If Trusted Publishing is not available, set an `NPM_TOKEN` secret
+and pass it as `NODE_AUTH_TOKEN` to the publish step instead.
+
 ## License
 
 MIT
