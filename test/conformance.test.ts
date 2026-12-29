@@ -152,21 +152,21 @@ test("enum vectors and schema parity", () => {
       let pointer: string;
       if (name === "severity") {
         target = "diagnostic";
-        input = { code: "RELATON_PARSE_ERROR", severity: rejected, message: "m", source: "relaton" };
+        input = { code: "ACME_PARSE_ERROR", severity: rejected, message: "m", source: "acme" };
         pointer = "/severity";
       } else if (name === "status") {
         target = "diagnostic";
         input = {
-          code: "RELATON_PARSE_ERROR",
+          code: "ACME_PARSE_ERROR",
           severity: "error",
           message: "m",
-          source: "relaton",
+          source: "acme",
           status: rejected,
         };
         pointer = "/status";
       } else {
         target = "channel";
-        input = { name: "metanorma.compile", level: rejected, source: "metanorma" };
+        input = { name: "globex.compile", level: rejected, source: "globex" };
         pointer = "/level";
       }
       const pairs = errorPairs(validate(target, input));
@@ -196,17 +196,17 @@ test("profile vectors", () => {
 
 test("registry aggregates profiles", () => {
   const doc = load("vectors/profiles.json");
-  const registry = new Registry([doc.profiles.relaton, doc.profiles.metanorma]);
-  assert.deepEqual(registry.sources(), ["relaton", "metanorma"]);
-  assert.ok("RELATON_PARSE_ERROR" in registry.codes());
-  assert.ok("relaton.bibitem_id" in registry.extensions());
+  const registry = new Registry([doc.profiles.acme, doc.profiles.globex]);
+  assert.deepEqual(registry.sources(), ["acme", "globex"]);
+  assert.ok("ACME_PARSE_ERROR" in registry.codes());
+  assert.ok("acme.record_id" in registry.extensions());
   assert.equal(registry.channels().length, 2);
   assert.deepEqual(
     registry.validate("diagnostic", {
-      code: "RELATON_PARSE_ERROR",
+      code: "ACME_PARSE_ERROR",
       severity: "error",
       message: "Parse failed.",
-      source: "relaton",
+      source: "acme",
     }),
     [],
   );

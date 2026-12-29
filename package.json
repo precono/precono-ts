@@ -31,7 +31,7 @@
     "diagnostics",
     "logging",
     "schema",
-    "metanorma"
+    "telemetry"
   ],
   "private": false,
   "devDependencies": {

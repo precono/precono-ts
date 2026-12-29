@@ -1,7 +1,7 @@
 # Precono TypeScript runtime
 
 TypeScript runtime for **Precono** — the shared core data model for harmonized
-diagnostics and logging channels across the Metanorma stack.
+diagnostics and logging channels in multi-library toolchains.
 
 Stdlib only: `node:fs`, `node:path`, `node:url` (no runtime dependencies).
 
@@ -25,20 +25,20 @@ import {
 } from "precono";
 
 const diagnostic = parseDiagnostic({
-  code: "RELATON_PARSE_ERROR",
+  code: "ACME_PARSE_ERROR",
   severity: "error",
   message: "Unexpected token at line 1",
-  source: "relaton",
+  source: "acme",
 });
 
 diagnostic.schema_version; // SCHEMA_VERSION === "0.1.0"
 diagnosticToJson(diagnostic); // includes schema_version
 
 validate("diagnostic", {
-  code: "RELATON_PARSE_ERROR",
+  code: "ACME_PARSE_ERROR",
   severity: "critical",
   message: "m",
-  source: "relaton",
+  source: "acme",
 });
 // [{ pointer: "/severity", keyword: "enum" }]
 ```
