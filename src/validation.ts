@@ -34,12 +34,33 @@ export function jsonTypeMatches(schemaType: unknown, value: unknown): boolean {
   }
 }
 
-function validateNode(schema: unknown, value: unknown, pointer = ""): ValidationError[] {
+function resolveFragment(root: unknown, ref: string): unknown {
+  let node: unknown = root;
+  for (const rawToken of ref.slice(1).split("/")) {
+    if (rawToken === "") continue;
+    const token = rawToken.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (!isPlainObject(node) || !(token in node)) return undefined;
+    node = node[token];
+  }
+  return node;
+}
+
+function validateNode(
+  schema: unknown,
+  value: unknown,
+  pointer = "",
+  root: unknown = undefined,
+): ValidationError[] {
   if (schema === null || schema === true || !isPlainObject(schema)) {
     return [];
   }
   if (typeof schema.$ref === "string") {
-    return validateNode(resolveRef(schema.$ref), value, pointer);
+    const ref = schema.$ref;
+    if (ref.startsWith("#")) {
+      return validateNode(resolveFragment(root, ref), value, pointer, root);
+    }
+    const referenced = resolveRef(ref);
+    return validateNode(referenced, value, pointer, referenced);
   }
 
   const errors: ValidationError[] = [];
@@ -55,13 +76,13 @@ function validateNode(schema: unknown, value: unknown, pointer = ""): Validation
   }
 
   if (isPlainObject(value)) {
-    errors.push(...validateObject(schema, value, pointer));
+    errors.push(...validateObject(schema, value, pointer, root));
   }
 
   const itemsSchema = schema.items;
   if (Array.isArray(value) && isPlainObject(itemsSchema)) {
     value.forEach((item, index) => {
-      errors.push(...validateNode(itemsSchema, item, `${pointer}/${index}`));
+      errors.push(...validateNode(itemsSchema, item, `${pointer}/${index}`, root));
     });
   }
 
@@ -88,6 +109,7 @@ function validateObject(
   schema: Record<string, unknown>,
   value: Record<string, unknown>,
   pointer: string,
+  root: unknown = undefined,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
 
@@ -106,7 +128,7 @@ function validateObject(
   const properties = isPlainObject(schema.properties) ? schema.properties : {};
   for (const [property, propertySchema] of Object.entries(properties)) {
     if (property in value) {
-      errors.push(...validateNode(propertySchema, value[property], `${pointer}/${property}`));
+      errors.push(...validateNode(propertySchema, value[property], `${pointer}/${property}`, root));
     }
   }
 
@@ -119,7 +141,7 @@ function validateObject(
       if (extra === false) {
         errors.push({ pointer: `${pointer}/${key}`, keyword: "additionalProperties" });
       } else {
-        errors.push(...validateNode(extra, subValue, `${pointer}/${key}`));
+        errors.push(...validateNode(extra, subValue, `${pointer}/${key}`, root));
       }
     }
   }
@@ -129,7 +151,8 @@ function validateObject(
 
 /** Validate a JSON-shaped value against the schema for `target`. */
 export function validate(target: string, value: unknown): ValidationError[] {
-  return validateNode(documentFor(target), value);
+  const document = documentFor(target);
+  return validateNode(document, value, "", document);
 }
 
 function escapeRegExp(value: string): string {

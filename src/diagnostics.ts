@@ -10,11 +10,21 @@ import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
 
-export const DIAGNOSTICS_KNOWN_KEYS = ["schema_version", "diagnostics", "unmapped"];
+export const DIAGNOSTICS_KNOWN_KEYS = [
+  "schema_version",
+  "diagnostics",
+  "@context",
+  "@type",
+  "@id",
+  "unmapped",
+];
 
 export interface Diagnostics {
   schema_version: string;
   diagnostics: Diagnostic[];
+  jsonld_context?: unknown;
+  jsonld_type?: unknown;
+  jsonld_id?: string;
   unmapped: Record<string, unknown>;
 }
 
@@ -35,12 +45,16 @@ export function parseDiagnostics(value: unknown): Diagnostics {
     }
   }
 
-  return {
+  const diagnostics: Diagnostics = {
     schema_version:
       typeof object.schema_version === "string" ? object.schema_version : SCHEMA_VERSION,
     diagnostics: (object.diagnostics as unknown[]).map(parseDiagnostic),
     unmapped,
   };
+  if ("@context" in object) diagnostics.jsonld_context = object["@context"];
+  if ("@type" in object) diagnostics.jsonld_type = object["@type"];
+  if ("@id" in object) diagnostics.jsonld_id = object["@id"] as string;
+  return diagnostics;
 }
 
 export function diagnosticsToJson(diagnostics: Diagnostics): Record<string, unknown> {
@@ -48,6 +62,9 @@ export function diagnosticsToJson(diagnostics: Diagnostics): Record<string, unkn
     schema_version: diagnostics.schema_version,
     diagnostics: diagnostics.diagnostics.map(diagnosticToJson),
   };
+  if (diagnostics.jsonld_context !== undefined) out["@context"] = diagnostics.jsonld_context;
+  if (diagnostics.jsonld_type !== undefined) out["@type"] = diagnostics.jsonld_type;
+  if (diagnostics.jsonld_id !== undefined) out["@id"] = diagnostics.jsonld_id;
   for (const [key, value] of Object.entries(diagnostics.unmapped)) {
     if (!DIAGNOSTICS_KNOWN_KEYS.includes(key)) out[key] = value;
   }

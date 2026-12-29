@@ -13,6 +13,9 @@ export const LOG_EVENT_KNOWN_KEYS = [
   "message",
   "attributes",
   "correlation_id",
+  "@context",
+  "@type",
+  "@id",
   "unmapped",
 ];
 
@@ -24,6 +27,9 @@ export interface LogEvent {
   message?: string;
   attributes?: Record<string, unknown>;
   correlation_id?: string;
+  jsonld_context?: unknown;
+  jsonld_type?: unknown;
+  jsonld_id?: string;
   unmapped: Record<string, unknown>;
 }
 
@@ -57,6 +63,9 @@ export function parseLogEvent(value: unknown): LogEvent {
     event.attributes = { ...(object.attributes as Record<string, unknown>) };
   }
   if ("correlation_id" in object) event.correlation_id = object.correlation_id as string;
+  if ("@context" in object) event.jsonld_context = object["@context"];
+  if ("@type" in object) event.jsonld_type = object["@type"];
+  if ("@id" in object) event.jsonld_id = object["@id"] as string;
   return event;
 }
 
@@ -70,6 +79,9 @@ export function logEventToJson(event: LogEvent): Record<string, unknown> {
   if (event.message !== undefined) out.message = event.message;
   if (event.attributes !== undefined) out.attributes = { ...event.attributes };
   if (event.correlation_id !== undefined) out.correlation_id = event.correlation_id;
+  if (event.jsonld_context !== undefined) out["@context"] = event.jsonld_context;
+  if (event.jsonld_type !== undefined) out["@type"] = event.jsonld_type;
+  if (event.jsonld_id !== undefined) out["@id"] = event.jsonld_id;
   for (const [key, value] of Object.entries(event.unmapped)) {
     if (!LOG_EVENT_KNOWN_KEYS.includes(key)) out[key] = value;
   }

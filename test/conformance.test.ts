@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION,
   SEVERITIES,
   STATUSES,
+  canonicalJson,
   channelToJson,
   diagnosticToJson,
   diagnosticsToJson,
@@ -76,6 +77,10 @@ function parseAndUnmapped(target: string, input: unknown): [unknown, unknown] {
       const model = parseDiagnostic(input);
       return [diagnosticToJson(model), model.unmapped];
     }
+    case "location": {
+      const model = parseLocation(input);
+      return [locationToJson(model), model.unmapped];
+    }
     case "channel": {
       const model = parseChannel(input);
       return [channelToJson(model), model.unmapped];
@@ -129,6 +134,25 @@ test("unmapped vectors", () => {
     const [serialized, unmapped] = parseAndUnmapped(vector.target, vector.input);
     assert.deepEqual(unmapped, vector.unmapped, vector.id);
     assert.deepEqual(serialized, vector.output, vector.id);
+  }
+});
+
+test("jsonld vectors", () => {
+  for (const vector of load("vectors/jsonld.json").cases) {
+    const parsed = parseTarget(vector.target, vector.input);
+    assert.deepEqual(parsed, vector.output, vector.id);
+    const model = vector.target === "diagnostic" ? parseDiagnostic(vector.input) : undefined;
+    if (model !== undefined) {
+      assert.deepEqual(model.unmapped, {}, vector.id);
+    }
+    const again = parseTarget(vector.target, vector.output);
+    assert.deepEqual(again, vector.output, `${vector.id} (idempotent)`);
+  }
+});
+
+test("canonical vectors", () => {
+  for (const vector of load("vectors/canonical.json").cases) {
+    assert.equal(canonicalJson(vector.input), vector.output, vector.id);
   }
 });
 
