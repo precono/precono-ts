@@ -1,6 +1,5 @@
 /** Derived, content-addressed computations over Diagnostics. */
 
-import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { Diagnostic, parseDiagnostic } from "./diagnostic.js";
 import { isDiagnosticModel, isDiagnosticsModel } from "./message.js";
@@ -15,12 +14,9 @@ import { locationToJson } from "./location.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
+import { sha256Hex } from "./sha256.js";
 
 const SEVERITY_ORDER: Severity[] = ["hint", "info", "warning", "error"];
-
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
 
 function ensureDiagnostic(value: DiagnosticInput): Diagnostic {
   return isDiagnosticModel(value) ? value : parseDiagnostic(value);

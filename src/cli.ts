@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalJson } from "./canonical-json.js";
 import { diagnosticsToJson, parseDiagnostics } from "./diagnostics.js";
+import { schemaDir } from "./schema.js";
 import {
   detectMessageTarget,
   isPlainObject,
@@ -46,6 +47,8 @@ Commands:
   validate      Validate Precono JSON documents against the schema
   canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document
   collect       Collect Diagnostic messages into one Diagnostics payload
+  schema        List schema targets or print one embedded schema document
+  version       Show the precono version
 
 Options:
   -h, --help     Show this help
@@ -57,12 +60,14 @@ Run "precono COMMAND --help" for command-specific options.
 const VALIDATE_USAGE = `Usage: precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
 
 Validate Precono JSON documents against the schema. The document type is
-detected from its fields:
+detected from its fields, in order:
   diagnostics            -> Diagnostics
-  channel + timestamp    -> LogEvent
   severity / code        -> Diagnostic
-  name + level + source  -> Channel
+  channel / timestamp    -> LogEvent
+  name / (level+source)  -> Channel
   message                -> StreamEnvelope
+  tool / input_digest    -> Provenance
+  policy keys            -> Policy
 
 Options:
   --profile FILE   Profile fragment JSON file (repeatable)
@@ -92,17 +97,102 @@ const CANONICALIZE_USAGE = `Usage: precono canonicalize FILE
 Print the RFC 8785 (JCS) canonical JSON of FILE.
 `;
 
+const SCHEMA_USAGE = `Usage: precono schema [NAME]
+
+List the schema target names, or print one embedded schema, enum, dictionary
+or manifest document as JSON.
+`;
+
+interface SchemaManifest {
+  schemas?: Record<string, string>;
+  vocabulary?: { enums?: string; dictionary?: string };
+}
+
+function schemaRoot(): string {
+  return path.resolve(schemaDir(), "..");
+}
+
+function readSchemaManifest(): SchemaManifest {
+  const manifestPath = path.join(schemaRoot(), "manifest.json");
+  return JSON.parse(fs.readFileSync(manifestPath, "utf8")) as SchemaManifest;
+}
+
+function schemaTargetNames(): string[] {
+  const manifest = readSchemaManifest();
+  const names = Object.keys(manifest.schemas ?? {});
+  for (const extra of ["enums", "dictionary_data", "manifest"]) {
+    if (!names.includes(extra)) names.push(extra);
+  }
+  return names;
+}
+
+function schemaTargetPath(name: string, manifest: SchemaManifest): string | undefined {
+  if (name === "manifest") return path.join(schemaRoot(), "manifest.json");
+  if (name === "enums") {
+    return path.join(schemaRoot(), manifest.vocabulary?.enums ?? "schema/enums.json");
+  }
+  if (name === "dictionary_data") {
+    return path.join(
+      schemaRoot(),
+      manifest.vocabulary?.dictionary ?? "schema/dictionary.json",
+    );
+  }
+  const relative = manifest.schemas?.[name];
+  return relative === undefined ? undefined : path.join(schemaRoot(), relative);
+}
+
+function runSchema(argv: string[], io: CliIO): number {
+  if (argv.includes("-h") || argv.includes("--help")) {
+    io.stdout(SCHEMA_USAGE);
+    return 0;
+  }
+  if (argv.length > 1) {
+    io.stderr("precono schema: too many arguments\n");
+    io.stderr(SCHEMA_USAGE);
+    return 2;
+  }
+  const manifest = readSchemaManifest();
+  const names = schemaTargetNames();
+  const name = argv[0];
+  if (name === undefined) {
+    io.stdout(`${names.join("\n")}\n`);
+    return 0;
+  }
+  const targetPath = schemaTargetPath(name, manifest);
+  if (targetPath === undefined || !fs.existsSync(targetPath)) {
+    io.stderr(`precono schema: unknown schema target ${JSON.stringify(name)}\n`);
+    io.stderr(`available: ${names.join(", ")}\n`);
+    return 2;
+  }
+  const text = fs.readFileSync(targetPath, "utf8");
+  io.stdout(text.endsWith("\n") ? text : `${text}\n`);
+  return 0;
+}
+
 /** Detect the Precono target of a JSON document (messages plus envelopes). */
+const POLICY_KEYS = ["filter", "routing", "escalations", "suppressions", "sampling", "budget"];
+
+const ENVELOPE_EXCLUDED_KEYS = ["diagnostics", "code", "severity", "name", "level", "source"];
+
 export function detectDocumentTarget(document: unknown): string | null {
   if (!isPlainObject(document)) {
     return null;
+  }
+  if (
+    isPlainObject(document.message) &&
+    !ENVELOPE_EXCLUDED_KEYS.some((key) => key in document)
+  ) {
+    return "stream_envelope";
   }
   const messageTarget = detectMessageTarget(document);
   if (messageTarget !== undefined) {
     return messageTarget;
   }
-  if ("message" in document) {
-    return "stream_envelope";
+  if ("tool" in document || "input_digest" in document) {
+    return "provenance";
+  }
+  if (POLICY_KEYS.some((key) => key in document)) {
+    return "policy";
   }
   return null;
 }
@@ -595,8 +685,11 @@ export function runCli(argv: string[], io: CliIO = DEFAULT_IO): number {
       return 0;
     case "-v":
     case "--version":
+    case "version":
       io.stdout(`${VERSION}\n`);
       return 0;
+    case "schema":
+      return runSchema(rest, io);
     case "validate":
       return runValidate(rest, io);
     case "canonicalize":

@@ -2,7 +2,7 @@
  * Schema-driven validation and profile-registry checks for Precono.
  */
 
-import { documentFor, resolveRef } from "./schema.js";
+import { documentFor, resolveRef } from "./schema-core.js";
 import type { ValidationError } from "./validation-error.js";
 
 const DATE_TIME =
@@ -176,11 +176,9 @@ export function detectMessageTarget(document: unknown): MessageTarget | undefine
     return undefined;
   }
   if ("diagnostics" in document) return "diagnostics";
-  if ("channel" in document && "timestamp" in document) return "log_event";
-  if ("severity" in document || ("code" in document && "source" in document)) {
-    return "diagnostic";
-  }
-  if ("name" in document && "level" in document && "source" in document) return "channel";
+  if ("severity" in document || "code" in document) return "diagnostic";
+  if ("channel" in document || "timestamp" in document) return "log_event";
+  if ("name" in document || ("level" in document && "source" in document)) return "channel";
   return undefined;
 }
 

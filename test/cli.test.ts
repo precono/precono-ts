@@ -408,3 +408,48 @@ test("the compiled dist/cli.js executable runs from the command line", () => {
     assert.equal(version.trim(), VERSION);
   });
 });
+
+test("schema lists targets and prints embedded documents", () => {
+  const list = run(["schema"]);
+  assert.equal(list.code, 0);
+  const names = list.out.split("\n").filter(Boolean);
+  for (const expected of ["diagnostic", "stream_envelope", "policy", "enums", "dictionary_data", "manifest"]) {
+    assert.ok(names.includes(expected), `missing schema target ${expected}`);
+  }
+  const diagnostic = run(["schema", "diagnostic"]);
+  assert.equal(diagnostic.code, 0);
+  const document = JSON.parse(diagnostic.out) as { $id: string };
+  assert.ok(document.$id.endsWith("/schema/0.3/diagnostic.schema.json"));
+  const manifest = run(["schema", "manifest"]);
+  assert.equal(manifest.code, 0);
+  assert.equal((JSON.parse(manifest.out) as { schema_version: string }).schema_version, "0.3.0");
+  const unknown = run(["schema", "nope"]);
+  assert.equal(unknown.code, 2);
+  assert.ok(unknown.err.includes("unknown schema target"));
+});
+
+test("version command and --version print the version", () => {
+  assert.equal(run(["version"]).out.trim(), VERSION);
+  assert.equal(run(["--version"]).out.trim(), VERSION);
+});
+
+test("detectDocumentTarget follows the canonical dispatch rule", () => {
+  assert.equal(detectDocumentTarget({ diagnostics: [] }), "diagnostics");
+  assert.equal(detectDocumentTarget({ severity: "error" }), "diagnostic");
+  assert.equal(detectDocumentTarget({ code: "X" }), "diagnostic");
+  assert.equal(detectDocumentTarget({ channel: "acme.parse" }), "log_event");
+  assert.equal(detectDocumentTarget({ timestamp: "2026-12-29T02:00:00Z" }), "log_event");
+  assert.equal(detectDocumentTarget({ name: "acme.parse" }), "channel");
+  assert.equal(detectDocumentTarget({ level: "info", source: "acme" }), "channel");
+  assert.equal(
+    detectDocumentTarget({
+      message: { code: "ACME_X", severity: "error", source: "acme" },
+      timestamp: "2026-12-29T02:00:00Z",
+    }),
+    "stream_envelope",
+  );
+  assert.equal(detectDocumentTarget({ tool: { name: "acme" } }), "provenance");
+  assert.equal(detectDocumentTarget({ input_digest: {} }), "provenance");
+  assert.equal(detectDocumentTarget({ sampling: { rate: 0.5 } }), "policy");
+  assert.equal(detectDocumentTarget({ other: true }), null);
+});

@@ -1,12 +1,12 @@
 /** Portable model-aware policy language: parsing and evaluation. */
 
-import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { LEVELS, type Level, type Severity } from "./enums.js";
 import { MessageInput, isMessageModel, messageToJson } from "./message.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
+import { sha256Hex } from "./sha256.js";
 
 export interface PolicyFilterRule {
   selector: string;
@@ -368,10 +368,6 @@ function preparePolicy(policy: Policy): PreparedPolicy {
     escalations: toPrepared(policy.escalations),
     suppressions: toPrepared(policy.suppressions),
   };
-}
-
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 function messageWireJson(message: MessageInput): Record<string, unknown> {
