@@ -32,12 +32,8 @@ test("parseFilter rejects invalid grammar", () => {
   }
 });
 
-test("parseRouting parses selector=>sink rules and tolerates single =", () => {
+test("parseRouting parses selector=>sink rules", () => {
   assert.deepEqual(parseRouting("metanorma.validate=>sarif://,*=>otlp://"), [
-    { selector: "metanorma.validate", sink: "sarif://" },
-    { selector: "*", sink: "otlp://" },
-  ]);
-  assert.deepEqual(parseRouting("metanorma.validate=>sarif://,*=otlp://"), [
     { selector: "metanorma.validate", sink: "sarif://" },
     { selector: "*", sink: "otlp://" },
   ]);
@@ -47,7 +43,14 @@ test("parseRouting parses selector=>sink rules and tolerates single =", () => {
 });
 
 test("parseRouting rejects invalid grammar", () => {
-  for (const expression of ["", "acme", "acme=>notasink", "bad-name=>otlp://", "acme=>"]) {
+  for (const expression of [
+    "",
+    "acme",
+    "acme=>notasink",
+    "bad-name=>otlp://",
+    "acme=>",
+    "*=otlp://",
+  ]) {
     assert.throws(
       () => parseRouting(expression),
       (error: unknown) =>

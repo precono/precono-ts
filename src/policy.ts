@@ -117,21 +117,11 @@ export function parseRouting(expression: string): PolicyRoutingRule[] {
       throw grammarError("/routing", "empty routing rule");
     }
     const arrow = rule.indexOf("=>");
-    let selector: string;
-    let sink: string;
-    if (arrow >= 0) {
-      selector = rule.slice(0, arrow).trim();
-      sink = rule.slice(arrow + 2).trim();
-    } else {
-      // Tolerate the single "=" form used in the canonical policy example
-      // (`*=otlp://`) as well as the documented `selector=>sink` arrow form.
-      const equals = rule.indexOf("=");
-      if (equals < 0) {
-        throw grammarError("/routing", `invalid routing rule: ${JSON.stringify(rule)}`);
-      }
-      selector = rule.slice(0, equals).trim();
-      sink = rule.slice(equals + 1).trim();
+    if (arrow < 0) {
+      throw grammarError("/routing", `invalid routing rule: ${JSON.stringify(rule)}`);
     }
+    const selector = rule.slice(0, arrow).trim();
+    const sink = rule.slice(arrow + 2).trim();
     parseSelectorSegments(selector, "/routing");
     if (!SINK_PATTERN.test(sink)) {
       throw grammarError("/routing", `invalid sink: ${JSON.stringify(sink)}`);
