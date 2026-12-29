@@ -23,6 +23,9 @@ export const DIAGNOSTIC_KNOWN_KEYS = [
   "related",
   "correlation_id",
   "metadata",
+  "@context",
+  "@type",
+  "@id",
   "unmapped",
 ];
 
@@ -38,6 +41,9 @@ export interface Diagnostic {
   related?: RelatedDiagnostic[];
   correlation_id?: string;
   metadata?: Record<string, unknown>;
+  jsonld_context?: unknown;
+  jsonld_type?: unknown;
+  jsonld_id?: string;
   unmapped: Record<string, unknown>;
 }
 
@@ -77,6 +83,9 @@ export function parseDiagnostic(value: unknown): Diagnostic {
   if ("metadata" in object) {
     diagnostic.metadata = { ...(object.metadata as Record<string, unknown>) };
   }
+  if ("@context" in object) diagnostic.jsonld_context = object["@context"];
+  if ("@type" in object) diagnostic.jsonld_type = object["@type"];
+  if ("@id" in object) diagnostic.jsonld_id = object["@id"] as string;
   return diagnostic;
 }
 
@@ -96,6 +105,9 @@ export function diagnosticToJson(diagnostic: Diagnostic): Record<string, unknown
   }
   if (diagnostic.correlation_id !== undefined) out.correlation_id = diagnostic.correlation_id;
   if (diagnostic.metadata !== undefined) out.metadata = { ...diagnostic.metadata };
+  if (diagnostic.jsonld_context !== undefined) out["@context"] = diagnostic.jsonld_context;
+  if (diagnostic.jsonld_type !== undefined) out["@type"] = diagnostic.jsonld_type;
+  if (diagnostic.jsonld_id !== undefined) out["@id"] = diagnostic.jsonld_id;
   for (const [key, value] of Object.entries(diagnostic.unmapped)) {
     if (!DIAGNOSTIC_KNOWN_KEYS.includes(key)) out[key] = value;
   }

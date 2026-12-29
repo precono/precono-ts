@@ -31,7 +31,7 @@ const diagnostic = parseDiagnostic({
   source: "acme",
 });
 
-diagnostic.schema_version; // SCHEMA_VERSION === "0.1.0"
+diagnostic.schema_version; // SCHEMA_VERSION === "0.2.0"
 diagnosticToJson(diagnostic); // includes schema_version
 
 validate("diagnostic", {
@@ -43,7 +43,7 @@ validate("diagnostic", {
 // [{ pointer: "/severity", keyword: "enum" }]
 ```
 
-Models: `Diagnostic`, `Location`, `Span`, `RelatedDiagnostic`, `Channel`,
+Models: `Diagnostic`, `Location` (`Position`, `Range`), `RelatedDiagnostic`, `Channel`,
 `LogEvent`, `Diagnostics` (interfaces with `parse*` / `*ToJson` functions).
 Unknown top-level fields are preserved in `unmapped` and written back at the
 top level on serialization.
@@ -85,3 +85,14 @@ and pass it as `NODE_AUTH_TOKEN` to the publish step instead.
 ## License
 
 MIT
+
+
+## Schema 0.2
+
+- `Location` is an abstract, platform-neutral locator: `artifact` (RFC 3986 URI
+  reference), `range` of `Position`s (`offset` 0-based Unicode scalar values;
+  `line`/`column` 1-based), `pointer` and `pointer_scheme`, `symbol`, `context`,
+  plus namespaced extension attributes preserved in `Location.unmapped`.
+- JSON-LD keywords `@context`, `@type`, `@id` are accepted as first-class
+  fields (`jsonld_context`, `jsonld_type`, `jsonld_id`).
+- `canonicalJson(value)` implements RFC 8785 (JCS).

@@ -11,6 +11,9 @@ export const CHANNEL_KNOWN_KEYS = [
   "level",
   "source",
   "description",
+  "@context",
+  "@type",
+  "@id",
   "unmapped",
 ];
 
@@ -20,6 +23,9 @@ export interface Channel {
   level: Level;
   source: string;
   description?: string;
+  jsonld_context?: unknown;
+  jsonld_type?: unknown;
+  jsonld_id?: string;
   unmapped: Record<string, unknown>;
 }
 
@@ -49,6 +55,9 @@ export function parseChannel(value: unknown): Channel {
     unmapped,
   };
   if ("description" in object) channel.description = object.description as string;
+  if ("@context" in object) channel.jsonld_context = object["@context"];
+  if ("@type" in object) channel.jsonld_type = object["@type"];
+  if ("@id" in object) channel.jsonld_id = object["@id"] as string;
   return channel;
 }
 
@@ -60,6 +69,9 @@ export function channelToJson(channel: Channel): Record<string, unknown> {
     source: channel.source,
   };
   if (channel.description !== undefined) out.description = channel.description;
+  if (channel.jsonld_context !== undefined) out["@context"] = channel.jsonld_context;
+  if (channel.jsonld_type !== undefined) out["@type"] = channel.jsonld_type;
+  if (channel.jsonld_id !== undefined) out["@id"] = channel.jsonld_id;
   for (const [key, value] of Object.entries(channel.unmapped)) {
     if (!CHANNEL_KNOWN_KEYS.includes(key)) out[key] = value;
   }

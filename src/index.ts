@@ -28,8 +28,10 @@ export {
   validateProfile,
   validateWithRegistry,
 } from "./validation.js";
-export { type Span, parseSpan, spanToJson } from "./span.js";
+export { type Position, parsePosition, positionToJson } from "./position.js";
+export { type Range, parseRange, rangeToJson } from "./range.js";
 export { type Location, parseLocation, locationToJson } from "./location.js";
+export { canonicalJson } from "./canonical-json.js";
 export {
   type RelatedDiagnostic,
   parseRelatedDiagnostic,
