@@ -218,6 +218,21 @@ the serialized message. `decodeStream` ignores blank lines, validates and
 parses each envelope and returns the serialized envelopes with defaults
 materialized.
 
+## Browser / edge entry
+
+`precono/browser` exposes the same core API (validation, canonical JSON,
+derived computations, policy evaluation, projections and stream helpers) with
+the 0.3.0 schema documents embedded at build time and no Node built-ins in the
+module graph — no `node:fs`, `node:path`, `node:url` or `node:crypto` (hashing
+uses Web Crypto when available and a pure TypeScript SHA-256 fallback).
+
+```ts
+import { validate, canonicalJson, contentKey } from "precono/browser";
+```
+
+`src/schema-data.generated.ts` is generated from `precono-schema` by
+`npm run embed-schema`; `npm test` verifies it is up to date.
+
 ## CLI
 
 The package ships a `precono` binary (`dist/cli.js`, `bin.precono`):
@@ -226,11 +241,16 @@ The package ships a `precono` binary (`dist/cli.js`, `bin.precono`):
 precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
 precono canonicalize FILE
 precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+precono schema [NAME]
+precono version
 ```
 
-- `validate` detects the document type from its fields (`diagnostics`,
-  `channel` + `timestamp`, `severity`/`code`, `name` + `level` + `source`,
-  `message`), runs schema validation and, with `--profile`/`--registry`,
+- `validate` detects the document type from its fields, in order: a `message`
+  object (envelope) is a `StreamEnvelope`; otherwise `diagnostics` is a
+  `Diagnostics` payload, `severity`/`code` a `Diagnostic`, `channel`/`timestamp`
+  a `LogEvent`, `name` or `level`+`source` a `Channel`, `tool`/`input_digest` a
+  `Provenance`, and any policy key a `Policy`. It runs schema validation and,
+  with `--profile`/`--registry`,
   registry validation (plus strict code-lifecycle checks with `--strict`).
   `--profile`/`--registry` files may hold a profile fragment, an array of
   fragments or a `{"profiles": ...}` registry.
@@ -238,6 +258,9 @@ precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--o
 - `collect --merge` reads JSON and JSONL inputs (bare messages, Diagnostics
   payloads and stream envelopes), takes every Diagnostic in input order and
   writes one Diagnostics payload (stdout or `--output FILE`).
+- `schema` lists the schema target names; `schema NAME` prints one embedded
+  schema, enum, dictionary or manifest document (exit 2 on an unknown name).
+- `version` / `--version` prints the runtime version.
 
 Profile files are linted for namespace ownership when loaded. Violations are
 printed as `FILE: /pointer [keyword]` on stdout. Exit codes: `0` ok, `1`
