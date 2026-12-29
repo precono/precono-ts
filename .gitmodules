@@ -1,0 +1,6 @@
+[submodule "precono-schema"]
+	path = precono-schema
+	url = https://github.com/precono/precono-schema.git
+[submodule "testsuite"]
+	path = testsuite
+	url = https://github.com/precono/precono-testsuite.git

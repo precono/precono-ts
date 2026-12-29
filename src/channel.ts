@@ -1,0 +1,67 @@
+/** A declared logging/telemetry channel. */
+
+import type { Level } from "./enums.js";
+import { PreconoValidationError } from "./precono-validation-error.js";
+import { isPlainObject, validate } from "./validation.js";
+import { SCHEMA_VERSION } from "./version.js";
+
+export const CHANNEL_KNOWN_KEYS = [
+  "schema_version",
+  "name",
+  "level",
+  "source",
+  "description",
+  "unmapped",
+];
+
+export interface Channel {
+  schema_version: string;
+  name: string;
+  level: Level;
+  source: string;
+  description?: string;
+  unmapped: Record<string, unknown>;
+}
+
+export function parseChannel(value: unknown): Channel {
+  const errors = validate("channel", value);
+  if (errors.length > 0) {
+    throw new PreconoValidationError(errors);
+  }
+  const object = value as Record<string, unknown>;
+
+  const unmapped: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(object)) {
+    if (!CHANNEL_KNOWN_KEYS.includes(key)) unmapped[key] = item;
+  }
+  if (isPlainObject(object.unmapped)) {
+    for (const [key, item] of Object.entries(object.unmapped)) {
+      if (!CHANNEL_KNOWN_KEYS.includes(key)) unmapped[key] = item;
+    }
+  }
+
+  const channel: Channel = {
+    schema_version:
+      typeof object.schema_version === "string" ? object.schema_version : SCHEMA_VERSION,
+    name: object.name as string,
+    level: object.level as Level,
+    source: object.source as string,
+    unmapped,
+  };
+  if ("description" in object) channel.description = object.description as string;
+  return channel;
+}
+
+export function channelToJson(channel: Channel): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    schema_version: channel.schema_version,
+    name: channel.name,
+    level: channel.level,
+    source: channel.source,
+  };
+  if (channel.description !== undefined) out.description = channel.description;
+  for (const [key, value] of Object.entries(channel.unmapped)) {
+    if (!CHANNEL_KNOWN_KEYS.includes(key)) out[key] = value;
+  }
+  return out;
+}
