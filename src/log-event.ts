@@ -1,6 +1,6 @@
 /** A telemetry event emitted on a Precono channel. */
 
-import type { Level } from "./enums.js";
+import type { Classification, Level } from "./enums.js";
 import { decodeJsonl, encodeJsonl } from "./jsonl.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
@@ -14,6 +14,7 @@ export const LOG_EVENT_KNOWN_KEYS = [
   "message",
   "attributes",
   "correlation_id",
+  "classification",
   "@context",
   "@type",
   "@id",
@@ -28,6 +29,7 @@ export interface LogEvent {
   message?: string;
   attributes?: Record<string, unknown>;
   correlation_id?: string;
+  classification?: Classification;
   jsonld_context?: unknown;
   jsonld_type?: unknown;
   jsonld_id?: string;
@@ -64,6 +66,7 @@ export function parseLogEvent(value: unknown): LogEvent {
     event.attributes = { ...(object.attributes as Record<string, unknown>) };
   }
   if ("correlation_id" in object) event.correlation_id = object.correlation_id as string;
+  if ("classification" in object) event.classification = object.classification as Classification;
   if ("@context" in object) event.jsonld_context = object["@context"];
   if ("@type" in object) event.jsonld_type = object["@type"];
   if ("@id" in object) event.jsonld_id = object["@id"] as string;
@@ -80,6 +83,7 @@ export function logEventToJson(event: LogEvent): Record<string, unknown> {
   if (event.message !== undefined) out.message = event.message;
   if (event.attributes !== undefined) out.attributes = { ...event.attributes };
   if (event.correlation_id !== undefined) out.correlation_id = event.correlation_id;
+  if (event.classification !== undefined) out.classification = event.classification;
   if (event.jsonld_context !== undefined) out["@context"] = event.jsonld_context;
   if (event.jsonld_type !== undefined) out["@type"] = event.jsonld_type;
   if (event.jsonld_id !== undefined) out["@id"] = event.jsonld_id;

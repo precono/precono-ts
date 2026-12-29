@@ -1,6 +1,6 @@
 /** A declared logging/telemetry channel. */
 
-import type { Level } from "./enums.js";
+import type { Classification, Level } from "./enums.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
@@ -11,6 +11,7 @@ export const CHANNEL_KNOWN_KEYS = [
   "level",
   "source",
   "description",
+  "classification",
   "@context",
   "@type",
   "@id",
@@ -23,6 +24,7 @@ export interface Channel {
   level: Level;
   source: string;
   description?: string;
+  classification?: Classification;
   jsonld_context?: unknown;
   jsonld_type?: unknown;
   jsonld_id?: string;
@@ -55,6 +57,7 @@ export function parseChannel(value: unknown): Channel {
     unmapped,
   };
   if ("description" in object) channel.description = object.description as string;
+  if ("classification" in object) channel.classification = object.classification as Classification;
   if ("@context" in object) channel.jsonld_context = object["@context"];
   if ("@type" in object) channel.jsonld_type = object["@type"];
   if ("@id" in object) channel.jsonld_id = object["@id"] as string;
@@ -69,6 +72,7 @@ export function channelToJson(channel: Channel): Record<string, unknown> {
     source: channel.source,
   };
   if (channel.description !== undefined) out.description = channel.description;
+  if (channel.classification !== undefined) out.classification = channel.classification;
   if (channel.jsonld_context !== undefined) out["@context"] = channel.jsonld_context;
   if (channel.jsonld_type !== undefined) out["@type"] = channel.jsonld_type;
   if (channel.jsonld_id !== undefined) out["@id"] = channel.jsonld_id;

@@ -9,6 +9,15 @@ const DATE_TIME =
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$/;
 const EXTENSION_KEY = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
+/** Message targets that a StreamEnvelope `message` can wrap. */
+export type MessageTarget = "diagnostic" | "log_event" | "diagnostics" | "channel";
+
+/** Options for registry validation. */
+export interface RegistryValidationOptions {
+  /** Enable strict code-lifecycle checks (`unknown_code`, `deprecated_code`). */
+  strict?: boolean;
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -98,8 +107,13 @@ function validateNode(
     }
   }
 
-  if (typeof value === "number" && typeof schema.minimum === "number" && value < schema.minimum) {
-    errors.push({ pointer, keyword: "minimum" });
+  if (typeof value === "number") {
+    if (typeof schema.minimum === "number" && value < schema.minimum) {
+      errors.push({ pointer, keyword: "minimum" });
+    }
+    if (typeof schema.maximum === "number" && value > schema.maximum) {
+      errors.push({ pointer, keyword: "maximum" });
+    }
   }
 
   return errors;
@@ -149,10 +163,61 @@ function validateObject(
   return errors;
 }
 
+/**
+ * Detect the message target of a JSON-shaped message object by its fields.
+ *
+ * `diagnostics` when it carries `diagnostics`; `log_event` when it carries
+ * `channel` and `timestamp`; `diagnostic` when it carries `severity` (or both
+ * `code` and `source`); `channel` when it carries `name`, `level` and
+ * `source`. Returns undefined when no target matches.
+ */
+export function detectMessageTarget(document: unknown): MessageTarget | undefined {
+  if (!isPlainObject(document)) {
+    return undefined;
+  }
+  if ("diagnostics" in document) return "diagnostics";
+  if ("channel" in document && "timestamp" in document) return "log_event";
+  if ("severity" in document || ("code" in document && "source" in document)) {
+    return "diagnostic";
+  }
+  if ("name" in document && "level" in document && "source" in document) return "channel";
+  return undefined;
+}
+
+function validateStreamEnvelopeMessage(value: unknown, envelopeErrors: ValidationError[]): ValidationError[] {
+  if (!isPlainObject(value) || !("message" in value)) {
+    return [];
+  }
+  const message = value.message;
+  if (!isPlainObject(message)) {
+    const alreadyReported = envelopeErrors.some(
+      (error) => error.pointer === "/message" && error.keyword === "type",
+    );
+    return alreadyReported ? [] : [{ pointer: "/message", keyword: "type" }];
+  }
+  const target = detectMessageTarget(message);
+  if (target === undefined) {
+    return [{ pointer: "/message", keyword: "type" }];
+  }
+  const document = documentFor(target);
+  return validateNode(document, message, "/message", document).map((error) => error);
+}
+
 /** Validate a JSON-shaped value against the schema for `target`. */
 export function validate(target: string, value: unknown): ValidationError[] {
   const document = documentFor(target);
-  return validateNode(document, value, "", document);
+  const errors = validateNode(document, value, "", document);
+  if (target === "stream_envelope") {
+    const seen = new Set(errors.map((error) => `${error.pointer}|${error.keyword}`));
+    for (const error of validateStreamEnvelopeMessage(value, errors)) {
+      const key = `${error.pointer}|${error.keyword}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        errors.push(error);
+      }
+    }
+  }
+  return errors;
 }
 
 function escapeRegExp(value: string): string {
@@ -240,10 +305,46 @@ function extensionFieldErrors(
   return errors;
 }
 
+interface ResolvedCode {
+  canonical: string;
+  entry: Record<string, unknown>;
+}
+
+function codeEntryMap(profile: unknown): Map<string, ResolvedCode> {
+  const map = new Map<string, ResolvedCode>();
+  if (!isPlainObject(profile) || !isPlainObject(profile.codes)) {
+    return map;
+  }
+  for (const [code, entry] of Object.entries(profile.codes)) {
+    if (!isPlainObject(entry)) {
+      continue;
+    }
+    map.set(code, { canonical: code, entry });
+    if (Array.isArray(entry.aliases)) {
+      for (const alias of entry.aliases) {
+        if (typeof alias === "string" && !map.has(alias)) {
+          map.set(alias, { canonical: code, entry });
+        }
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Resolve `code` against one profile's `codes` map: a declared code or one of
+ * its aliases resolves to the canonical entry key, else null.
+ */
+export function resolveCodeInProfile(profile: unknown, code: string): string | null {
+  const resolved = codeEntryMap(profile).get(code);
+  return resolved === undefined ? null : resolved.canonical;
+}
+
 function registryErrors(
   target: string,
   value: unknown,
   profiles: unknown[],
+  options: RegistryValidationOptions,
 ): ValidationError[] {
   const errors: ValidationError[] = [];
   if (target !== "diagnostic" || !isPlainObject(value)) {
@@ -279,6 +380,20 @@ function registryErrors(
     if (typeof code === "string" && !prefixes.some((prefix) => code.startsWith(prefix))) {
       errors.push({ pointer: "/code", keyword: "namespace" });
     }
+
+    if (
+      options.strict === true &&
+      isPlainObject(profile.codes) &&
+      Object.keys(profile.codes).length > 0 &&
+      typeof code === "string"
+    ) {
+      const resolved = codeEntryMap(profile).get(code);
+      if (resolved === undefined) {
+        errors.push({ pointer: "/code", keyword: "unknown_code" });
+      } else if (resolved.entry.deprecated === true) {
+        errors.push({ pointer: "/code", keyword: "deprecated_code" });
+      }
+    }
   }
 
   if (isPlainObject(value.metadata)) {
@@ -296,6 +411,7 @@ export function validateWithRegistry(
   target: string,
   value: unknown,
   profiles: unknown[],
+  options: RegistryValidationOptions = {},
 ): ValidationError[] {
-  return [...validate(target, value), ...registryErrors(target, value, profiles)];
+  return [...validate(target, value), ...registryErrors(target, value, profiles, options)];
 }

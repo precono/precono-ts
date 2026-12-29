@@ -64,7 +64,7 @@ test("diagnosticsToJsonl emits one canonical JSON diagnostic per LF-terminated l
 test("diagnosticsToJsonl canonicalizes each line with schema_version present", () => {
   const line = diagnosticsToJsonl([diagnosticOne()]).trimEnd();
   assert.ok(line.startsWith('{"code":"ACME_PARSE_ERROR"'));
-  assert.ok(line.includes('"schema_version":"0.2.0"'));
+  assert.ok(line.includes('"schema_version":"0.3.0"'));
   assert.equal(canonicalJson(JSON.parse(line)), line);
 });
 
@@ -100,11 +100,11 @@ test("parseDiagnosticsJsonl applies Diagnostic parse semantics per line", () => 
   const raw =
     '{"code":"ACME_PARSE_ERROR","severity":"error","message":"m","source":"acme","future_flag":true}';
   const parsed = parseDiagnosticsJsonl(raw)[0];
-  assert.equal(parsed.schema_version, "0.2.0");
+  assert.equal(parsed.schema_version, "0.3.0");
   assert.deepEqual(parsed.unmapped, { future_flag: true });
   assert.deepEqual(
     JSON.parse(diagnosticsToJsonl([parsed]).trimEnd()),
-    { ...JSON.parse(raw), schema_version: "0.2.0" },
+    { ...JSON.parse(raw), schema_version: "0.3.0" },
   );
 });
 
@@ -156,7 +156,7 @@ test("parseLogEventJsonl ignores blank lines and applies parse semantics", () =>
   const raw =
     '{"timestamp":"2026-12-29T02:00:00Z","channel":"acme.parse","level":"info","extra":1}';
   const parsed = parseLogEventJsonl(`\n${raw}\n \n`)[0];
-  assert.equal(parsed.schema_version, "0.2.0");
+  assert.equal(parsed.schema_version, "0.3.0");
   assert.deepEqual(parsed.unmapped, { extra: 1 });
   assert.deepEqual(parseLogEventJsonl(""), []);
 });
