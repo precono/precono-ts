@@ -2,9 +2,9 @@
 
 import { Location, locationToJson, parseLocation } from "./location.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
-import { validate } from "./validation.js";
+import { isPlainObject, validate } from "./validation.js";
 
-const KNOWN_KEYS = ["code", "message", "location"];
+const KNOWN_KEYS = ["code", "message", "location", "unmapped"];
 
 export interface RelatedDiagnostic {
   code: string;
@@ -34,6 +34,11 @@ export function parseRelatedDiagnostic(value: unknown): RelatedDiagnostic {
   const unmapped: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(object)) {
     if (!KNOWN_KEYS.includes(key)) unmapped[key] = item;
+  }
+  if (isPlainObject(object.unmapped)) {
+    for (const [key, item] of Object.entries(object.unmapped)) {
+      if (!KNOWN_KEYS.includes(key)) unmapped[key] = item;
+    }
   }
   const related: RelatedDiagnostic = {
     code: object.code as string,

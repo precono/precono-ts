@@ -235,3 +235,19 @@ test("registry aggregates profiles", () => {
     [],
   );
 });
+
+test("registry leaves plain location fields free-form", () => {
+  const doc = load("vectors/profiles.json");
+  const errors = validateWithRegistry(
+    "diagnostic",
+    {
+      code: "EXAMPLE_NOTICE",
+      severity: "info",
+      message: "Workflow step completed.",
+      source: "example",
+      location: { artifact: "doc.adoc", custom_note: "free-form" },
+    },
+    [doc.profiles.example],
+  );
+  assert.deepEqual(errors, []);
+});

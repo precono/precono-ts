@@ -6,6 +6,7 @@ import {
   diagnosticToJson,
   parseDiagnostic,
 } from "./diagnostic.js";
+import { decodeJsonl, encodeJsonl } from "./jsonl.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
@@ -72,3 +73,44 @@ export function diagnosticsToJson(diagnostics: Diagnostics): Record<string, unkn
 }
 
 export { DIAGNOSTIC_KNOWN_KEYS };
+
+/** A Diagnostic model or its plain JSON object form. */
+export type DiagnosticInput = Diagnostic | Record<string, unknown>;
+
+/** Anything `diagnosticsToJsonl` accepts: a Diagnostics collection, a single
+ * Diagnostic (or plain JSON object), or an array of them. */
+export type DiagnosticsInput = Diagnostics | DiagnosticInput | DiagnosticInput[];
+
+function isDiagnostics(value: DiagnosticsInput): value is Diagnostics {
+  return (
+    isPlainObject(value) &&
+    Array.isArray(value.diagnostics) &&
+    Object.keys(value).every((key) => DIAGNOSTICS_KNOWN_KEYS.includes(key))
+  );
+}
+
+/**
+ * Serialize a Diagnostics collection, a single Diagnostic (or plain JSON
+ * object), or an array of Diagnostics (or plain JSON objects) as
+ * newline-delimited JSON: one canonical (RFC 8785) diagnostic per LF-terminated
+ * line.
+ */
+export function diagnosticsToJsonl(value: DiagnosticsInput): string {
+  const diagnostics = isDiagnostics(value)
+    ? value.diagnostics
+    : Array.isArray(value)
+      ? value
+      : [value];
+  return encodeJsonl(
+    diagnostics.map((diagnostic) => diagnosticToJson(parseDiagnostic(diagnostic))),
+  );
+}
+
+/**
+ * Parse newline-delimited diagnostics. Blank lines are ignored; each line is
+ * parsed with the normal Diagnostic parse semantics (schema_version default,
+ * unmapped capture, validation).
+ */
+export function parseDiagnosticsJsonl(jsonl: string): Diagnostic[] {
+  return decodeJsonl(jsonl, (line) => parseDiagnostic(JSON.parse(line)));
+}

@@ -1,9 +1,9 @@
 /** A point in the artifact's text: offset, line, or column. */
 
 import { PreconoValidationError } from "./precono-validation-error.js";
-import { validate } from "./validation.js";
+import { isPlainObject, validate } from "./validation.js";
 
-const POSITION_KNOWN_KEYS = ["offset", "line", "column"];
+const POSITION_KNOWN_KEYS = ["offset", "line", "column", "unmapped"];
 
 export interface Position {
   offset?: number;
@@ -28,6 +28,11 @@ export function parsePosition(value: unknown): Position {
   const unmapped: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(object)) {
     if (!POSITION_KNOWN_KEYS.includes(key)) unmapped[key] = item;
+  }
+  if (isPlainObject(object.unmapped)) {
+    for (const [key, item] of Object.entries(object.unmapped)) {
+      if (!POSITION_KNOWN_KEYS.includes(key)) unmapped[key] = item;
+    }
   }
   const position: Position = { unmapped };
   if ("offset" in object) position.offset = object.offset as number;

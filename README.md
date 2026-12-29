@@ -53,6 +53,35 @@ Validation API: `validate(target, value)`, `validateProfile(profile)`,
 vocabularies: `SEVERITIES`, `LEVELS`, `STATUSES` (kept in sync with
 `schema/enums.json` by the conformance test).
 
+## JSONL streams
+
+Diagnostics and log events can be streamed as newline-delimited JSON: one
+canonical (RFC 8785) JSON object per line, each line terminated by LF.
+
+```ts
+import {
+  diagnosticsToJsonl,
+  parseDiagnosticsJsonl,
+  logEventToJsonl,
+  parseLogEventJsonl,
+} from "precono";
+
+const stream = diagnosticsToJsonl([diagnostic]); // Diagnostics, Diagnostic[], single, or JSON objects
+const diagnostics = parseDiagnosticsJsonl(stream); // Diagnostic[]
+
+const events = logEventToJsonl([event]); // LogEvent[], a single event, or JSON objects
+const logEvents = parseLogEventJsonl(events); // LogEvent[]
+```
+
+`diagnosticsToJsonl` accepts a `Diagnostics` collection, an array of
+`Diagnostic` (or plain JSON objects), or a single diagnostic;
+`logEventToJsonl` accepts an array of `LogEvent` (or plain JSON objects) or a
+single event. `parseDiagnosticsJsonl` / `parseLogEventJsonl` ignore blank lines
+and parse each line with the normal model parse semantics: `schema_version`
+defaults to the current version, unknown top-level fields are captured in
+`unmapped`, and invalid lines throw `PreconoValidationError` (malformed JSON
+throws `SyntaxError`).
+
 ## Tests
 
 ```sh
