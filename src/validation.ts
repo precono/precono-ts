@@ -217,6 +217,29 @@ export function validateProfile(profile: unknown): ValidationError[] {
   return [...validate("profile", profile), ...profileLint(profile)];
 }
 
+function extensionFieldErrors(
+  pointer: string,
+  fields: Record<string, unknown>,
+  extensions: Map<string, unknown>,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  for (const [key, item] of Object.entries(fields)) {
+    if (!EXTENSION_KEY.test(key)) {
+      continue;
+    }
+    if (!extensions.has(key)) {
+      errors.push({ pointer: `${pointer}/${key}`, keyword: "undeclared_extension" });
+      continue;
+    }
+    const declaration = extensions.get(key);
+    const declaredType = isPlainObject(declaration) ? declaration.type : undefined;
+    if (!jsonTypeMatches(declaredType, item)) {
+      errors.push({ pointer: `${pointer}/${key}`, keyword: "type" });
+    }
+  }
+  return errors;
+}
+
 function registryErrors(
   target: string,
   value: unknown,
@@ -259,20 +282,10 @@ function registryErrors(
   }
 
   if (isPlainObject(value.metadata)) {
-    for (const [key, item] of Object.entries(value.metadata)) {
-      if (!EXTENSION_KEY.test(key)) {
-        continue;
-      }
-      if (!extensions.has(key)) {
-        errors.push({ pointer: `/metadata/${key}`, keyword: "undeclared_extension" });
-      } else {
-        const declaration = extensions.get(key);
-        const declaredType = isPlainObject(declaration) ? declaration.type : undefined;
-        if (!jsonTypeMatches(declaredType, item)) {
-          errors.push({ pointer: `/metadata/${key}`, keyword: "type" });
-        }
-      }
-    }
+    errors.push(...extensionFieldErrors("/metadata", value.metadata, extensions));
+  }
+  if (isPlainObject(value.location)) {
+    errors.push(...extensionFieldErrors("/location", value.location, extensions));
   }
 
   return errors;

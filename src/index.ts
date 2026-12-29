@@ -45,10 +45,21 @@ export {
 } from "./diagnostic.js";
 export {
   DIAGNOSTICS_KNOWN_KEYS,
+  type DiagnosticInput,
   type Diagnostics,
+  type DiagnosticsInput,
   parseDiagnostics,
   diagnosticsToJson,
+  diagnosticsToJsonl,
+  parseDiagnosticsJsonl,
 } from "./diagnostics.js";
 export { type Channel, parseChannel, channelToJson } from "./channel.js";
-export { type LogEvent, parseLogEvent, logEventToJson } from "./log-event.js";
+export {
+  type LogEvent,
+  type LogEventInput,
+  parseLogEvent,
+  logEventToJson,
+  logEventToJsonl,
+  parseLogEventJsonl,
+} from "./log-event.js";
 export { Registry } from "./registry.js";

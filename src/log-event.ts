@@ -1,6 +1,7 @@
 /** A telemetry event emitted on a Precono channel. */
 
 import type { Level } from "./enums.js";
+import { decodeJsonl, encodeJsonl } from "./jsonl.js";
 import { PreconoValidationError } from "./precono-validation-error.js";
 import { isPlainObject, validate } from "./validation.js";
 import { SCHEMA_VERSION } from "./version.js";
@@ -86,4 +87,25 @@ export function logEventToJson(event: LogEvent): Record<string, unknown> {
     if (!LOG_EVENT_KNOWN_KEYS.includes(key)) out[key] = value;
   }
   return out;
+}
+
+/** A LogEvent model or its plain JSON object form. */
+export type LogEventInput = LogEvent | Record<string, unknown>;
+
+/**
+ * Serialize a LogEvent (or plain JSON object) or an array of LogEvents (or
+ * plain JSON objects) as newline-delimited JSON: one canonical (RFC 8785)
+ * event per LF-terminated line.
+ */
+export function logEventToJsonl(events: LogEventInput | LogEventInput[]): string {
+  const list = Array.isArray(events) ? events : [events];
+  return encodeJsonl(list.map((event) => logEventToJson(parseLogEvent(event))));
+}
+
+/**
+ * Parse newline-delimited log events. Blank lines are ignored; each line is
+ * parsed with the normal LogEvent parse semantics.
+ */
+export function parseLogEventJsonl(jsonl: string): LogEvent[] {
+  return decodeJsonl(jsonl, (line) => parseLogEvent(JSON.parse(line)));
 }
