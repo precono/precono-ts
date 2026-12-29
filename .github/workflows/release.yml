@@ -10,7 +10,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment:
-      name: release
+      name: npm
       url: https://www.npmjs.com/package/precono
     permissions:
       contents: read
