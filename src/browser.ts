@@ -171,6 +171,7 @@ export { type ProfileTrust, negotiateSchema, profileTrust } from "./federation.j
 export { type ApplyFixesResult, applyFixes } from "./fix-applier.js";
 export { toAgentContext } from "./agent-context.js";
 export { migrate } from "./migrate.js";
+export { fromSarif } from "./sarif-import.js";
 export {
   toCheckstyle,
   toCodeclimate,

@@ -133,9 +133,10 @@ attestation(diagnosticsPayload, { name: "acme", version: "1.2.3" }, inputDigest)
 ## Projections
 
 ```ts
-import { toSarif, toLsp, toLspCodeActions, toOtlp } from "precono";
+import { toSarif, fromSarif, toLsp, toLspCodeActions, toOtlp } from "precono";
 
 toSarif(diagnosticsPayload); // SARIF 2.1.0 log
+fromSarif(sarifLog); // { schema_version: "0.3.0", diagnostics }
 toLsp(diagnosticsPayload, documents?); // LSP 3.17 Diagnostic[]
 toLspCodeActions(diagnosticsPayload, documents?); // LSP quick-fix CodeAction[]
 toOtlp(diagnosticsPayload); // OTLP JSON logs
