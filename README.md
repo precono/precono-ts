@@ -141,6 +141,47 @@ toLspCodeActions(diagnosticsPayload, documents?); // LSP quick-fix CodeAction[]
 toOtlp(diagnosticsPayload); // OTLP JSON logs
 ```
 
+## Federation, fixes, agent context, migration and CI outputs
+
+```ts
+import {
+  negotiateSchema,
+  profileTrust,
+  applyFixes,
+  toAgentContext,
+  migrate,
+  toGithubAnnotations,
+  toJunit,
+  toCheckstyle,
+  toCodeclimate,
+} from "precono";
+
+negotiateSchema(["0.2.0", "0.3.0"], ["0.3.0", "0.4.0"]); // "0.3"
+profileTrust(profile, trustedKeys, revokedKeyids);
+// "unsigned" | "revoked" | "unknown_key" | "digest_mismatch" | "trusted"
+applyFixes({ "a.txt": "hello world" }, diagnostics); // { sources, applied, skipped }
+applyFixes(sources, diagnostics, true); // also apply "unsafe" edits
+toAgentContext(diagnostics, 512); // deterministic text, truncated to a token budget
+migrate(document); // 0.1/0.2 -> 0.3.0
+toGithubAnnotations(diagnostics); // GitHub Actions ::error/::warning/::notice lines
+toJunit(diagnostics); // JUnit XML testsuite
+toCheckstyle(diagnostics); // Checkstyle 4.3 XML
+toCodeclimate(diagnostics); // Code Climate issues JSON
+```
+
+`negotiateSchema` picks the highest common `<major>.<minor>` compared
+numerically. `profileTrust` checks the profile `signature` key id against
+revoked key ids and the `profileDigest` hex pinned in `trustedKeys`
+(case-insensitive). `applyFixes` accepts a Diagnostics payload or an array of
+diagnostics, applies only `safe` edits (plus `unsafe` when the flag is set)
+whose `location.range` is an offset range inside a known artifact, skips
+overlapping edits, and counts offsets in Unicode scalar values. `migrate`
+deep-copies and rewrites legacy Location fields (`document`, `element_id`,
+`line`/`column`, `span`) inside any `location` member and at a root location
+object, without rewriting keys of other objects. The CI outputs iterate
+diagnostics in input order with LF line endings; Code Climate output is RFC
+8785 canonical JSON (fingerprints are `contentKey(diagnostic)`).
+
 ## Classification and redaction
 
 ```ts
@@ -221,7 +262,8 @@ materialized.
 ## Browser / edge entry
 
 `precono/browser` exposes the same core API (validation, canonical JSON,
-derived computations, policy evaluation, projections and stream helpers) with
+derived computations, policy evaluation, projections, federation, fix applier,
+agent context, migration, CI-native outputs and stream helpers) with
 the 0.3.0 schema documents embedded at build time and no Node built-ins in the
 module graph — no `node:fs`, `node:path`, `node:url` or `node:crypto` (hashing
 uses Web Crypto when available and a pure TypeScript SHA-256 fallback).
@@ -241,6 +283,8 @@ The package ships a `precono` binary (`dist/cli.js`, `bin.precono`):
 precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
 precono canonicalize FILE
 precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+precono migrate FILE
 precono schema [NAME]
 precono version
 ```
@@ -258,6 +302,13 @@ precono version
 - `collect --merge` reads JSON and JSONL inputs (bare messages, Diagnostics
   payloads and stream envelopes), takes every Diagnostic in input order and
   writes one Diagnostics payload (stdout or `--output FILE`).
+- `fix` reads a Diagnostics payload or JSON array of diagnostics, applies its
+  fix edits to the UTF-8 artifact files (keyed by the path as given on the
+  command line) and prints the canonical JSON `{sources, applied, skipped}`
+  plus a newline. `--unsafe` also applies edits with applicability `unsafe`;
+  `--in-place` rewrites each changed artifact file.
+- `migrate FILE` migrates a Precono 0.1/0.2 document to schema 0.3.0 and
+  prints its canonical JSON plus a newline.
 - `schema` lists the schema target names; `schema NAME` prints one embedded
   schema, enum, dictionary or manifest document (exit 2 on an unknown name).
 - `version` / `--version` prints the runtime version.
@@ -276,8 +327,9 @@ npm test
 
 The conformance test runs every vector file in the `testsuite/` submodule:
 valid, invalid, roundtrip, unmapped, enums, profiles (including strict registry
-cases), JSON-LD, canonical JSON, projections, derived computations, policy and
-stream helpers.
+cases), JSON-LD, canonical JSON, projections, derived computations, policy,
+stream helpers, federation, fix applier, agent context, schema migration and
+CI-native outputs.
 
 ## Packaging and distribution
 

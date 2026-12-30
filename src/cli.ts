@@ -6,7 +6,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { canonicalJson } from "./canonical-json.js";
-import { diagnosticsToJson, parseDiagnostics } from "./diagnostics.js";
+import type { DiagnosticsListInput } from "./derived.js";
+import {
+  type DiagnosticInput,
+  diagnosticsToJson,
+  parseDiagnostics,
+} from "./diagnostics.js";
+import { applyFixes } from "./fix-applier.js";
+import { migrate } from "./migrate.js";
+import { PreconoValidationError } from "./precono-validation-error.js";
 import { schemaDir } from "./schema.js";
 import {
   detectMessageTarget,
@@ -47,6 +55,8 @@ Commands:
   validate      Validate Precono JSON documents against the schema
   canonicalize  Print RFC 8785 (JCS) canonical JSON of a JSON document
   collect       Collect Diagnostic messages into one Diagnostics payload
+  fix           Apply machine-applicable fix edits to artifact files
+  migrate       Migrate a 0.1/0.2 document to schema 0.3.0
   schema        List schema targets or print one embedded schema document
   version       Show the precono version
 
@@ -95,6 +105,24 @@ Options:
 const CANONICALIZE_USAGE = `Usage: precono canonicalize FILE
 
 Print the RFC 8785 (JCS) canonical JSON of FILE.
+`;
+
+const FIX_USAGE = `Usage: precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+
+Apply the fix edits in DIAGNOSTICS_FILE (a Diagnostics payload or a JSON
+array of diagnostics) to the UTF-8 ARTIFACT_FILEs, then print the canonical
+JSON result ({sources, applied, skipped}) plus a newline.
+
+Options:
+  --unsafe    Also apply edits whose fix applicability is "unsafe"
+  --in-place  Rewrite each changed artifact file
+  -h, --help  Show this help
+`;
+
+const MIGRATE_USAGE = `Usage: precono migrate FILE
+
+Migrate a Precono 0.1/0.2 document (including legacy Location fields) to
+schema 0.3.0 and print its RFC 8785 (JCS) canonical JSON plus a newline.
 `;
 
 const SCHEMA_USAGE = `Usage: precono schema [NAME]
@@ -674,6 +702,198 @@ function runCollect(argv: string[], io: CliIO): number {
   return failed ? 1 : 0;
 }
 
+interface FixOptions {
+  unsafe: boolean;
+  inPlace: boolean;
+  help: boolean;
+  files: string[];
+}
+
+function parseFixOptions(argv: string[]): FixOptions {
+  const parsed: FixOptions = {
+    unsafe: false,
+    inPlace: false,
+    help: false,
+    files: [],
+  };
+  let positionalOnly = false;
+  for (const arg of argv) {
+    if (positionalOnly || !arg.startsWith("-") || arg === "-") {
+      parsed.files.push(arg);
+      continue;
+    }
+    if (arg === "--") {
+      positionalOnly = true;
+      continue;
+    }
+    const equals = arg.indexOf("=");
+    const flag = equals >= 0 ? arg.slice(0, equals) : arg;
+    const inline = equals >= 0 ? arg.slice(equals + 1) : undefined;
+    switch (flag) {
+      case "-h":
+      case "--help":
+        parsed.help = true;
+        break;
+      case "--unsafe":
+        if (inline !== undefined) throw new UsageError("--unsafe takes no value");
+        parsed.unsafe = true;
+        break;
+      case "--in-place":
+        if (inline !== undefined) throw new UsageError("--in-place takes no value");
+        parsed.inPlace = true;
+        break;
+      default:
+        throw new UsageError(`unknown option: ${arg}`);
+    }
+  }
+  return parsed;
+}
+
+function runFix(argv: string[], io: CliIO): number {
+  let parsed: FixOptions;
+  try {
+    parsed = parseFixOptions(argv);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.stderr(`precono fix: ${error.message}\n`);
+      io.stderr(FIX_USAGE);
+      return 2;
+    }
+    throw error;
+  }
+  if (parsed.help) {
+    io.stdout(FIX_USAGE);
+    return 0;
+  }
+  if (parsed.files.length < 2) {
+    io.stderr(FIX_USAGE);
+    return 2;
+  }
+  const [diagnosticsFile, ...artifactFiles] = parsed.files;
+
+  let document: unknown;
+  try {
+    document = parseJsonFile(diagnosticsFile);
+  } catch (error) {
+    if (error instanceof InvalidJsonError) {
+      io.stderr(`${error.message}\n`);
+      return 1;
+    }
+    if (error instanceof UsageError) {
+      io.stderr(`precono fix: ${error.message}\n`);
+      return 2;
+    }
+    throw error;
+  }
+
+  let diagnosticsInput: DiagnosticsListInput;
+  if (Array.isArray(document)) {
+    diagnosticsInput = document as DiagnosticInput[];
+  } else if (isPlainObject(document) && Array.isArray(document.diagnostics)) {
+    diagnosticsInput = document as { diagnostics?: unknown };
+  } else {
+    io.stderr(
+      `${diagnosticsFile}: expected a Diagnostics payload or an array of diagnostics\n`,
+    );
+    return 1;
+  }
+
+  const sources: Record<string, string> = {};
+  try {
+    for (const file of artifactFiles) {
+      sources[file] = readFile(file);
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.stderr(`precono fix: ${error.message}\n`);
+      return 2;
+    }
+    throw error;
+  }
+
+  let result;
+  try {
+    result = applyFixes(sources, diagnosticsInput, parsed.unsafe);
+  } catch (error) {
+    if (error instanceof PreconoValidationError) {
+      io.stderr(`${diagnosticsFile}: ${error.message}\n`);
+      return 1;
+    }
+    throw error;
+  }
+
+  io.stdout(`${canonicalJson(result)}\n`);
+  if (parsed.inPlace) {
+    for (const file of artifactFiles) {
+      const updated = result.sources[file];
+      if (updated === undefined || updated === sources[file]) {
+        continue;
+      }
+      try {
+        fs.writeFileSync(file, updated, "utf8");
+      } catch (error) {
+        io.stderr(`precono fix: cannot write ${file}: ${(error as Error).message}\n`);
+        return 2;
+      }
+    }
+  }
+  return 0;
+}
+
+function runMigrate(argv: string[], io: CliIO): number {
+  let help = false;
+  const files: string[] = [];
+  let positionalOnly = false;
+  try {
+    for (const arg of argv) {
+      if (positionalOnly || !arg.startsWith("-") || arg === "-") {
+        files.push(arg);
+        continue;
+      }
+      if (arg === "--") {
+        positionalOnly = true;
+        continue;
+      }
+      if (arg === "-h" || arg === "--help") {
+        help = true;
+        continue;
+      }
+      throw new UsageError(`unknown option: ${arg}`);
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.stderr(`precono migrate: ${error.message}\n`);
+      io.stderr(MIGRATE_USAGE);
+      return 2;
+    }
+    throw error;
+  }
+  if (help) {
+    io.stdout(MIGRATE_USAGE);
+    return 0;
+  }
+  if (files.length !== 1) {
+    io.stderr(MIGRATE_USAGE);
+    return 2;
+  }
+  let document: unknown;
+  try {
+    document = parseJsonFile(files[0]);
+  } catch (error) {
+    if (error instanceof InvalidJsonError) {
+      io.stderr(`${error.message}\n`);
+      return 1;
+    }
+    if (error instanceof UsageError) {
+      io.stderr(`precono migrate: ${error.message}\n`);
+      return 2;
+    }
+    throw error;
+  }
+  io.stdout(`${canonicalJson(migrate(document))}\n`);
+  return 0;
+}
+
 /** Run the CLI with arguments (without `node` / script path) and return the exit code. */
 export function runCli(argv: string[], io: CliIO = DEFAULT_IO): number {
   const [command, ...rest] = argv;
@@ -696,6 +916,10 @@ export function runCli(argv: string[], io: CliIO = DEFAULT_IO): number {
       return runCanonicalize(rest, io);
     case "collect":
       return runCollect(rest, io);
+    case "fix":
+      return runFix(rest, io);
+    case "migrate":
+      return runMigrate(rest, io);
     default:
       io.stderr(`precono: unknown command: ${command}\n`);
       io.stderr(USAGE);

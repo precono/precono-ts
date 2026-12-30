@@ -167,4 +167,14 @@ export {
   sinkScheme,
 } from "./classification.js";
 export { Registry, describeProfile, type ProfileDescription } from "./registry.js";
+export { type ProfileTrust, negotiateSchema, profileTrust } from "./federation.js";
+export { type ApplyFixesResult, applyFixes } from "./fix-applier.js";
+export { toAgentContext } from "./agent-context.js";
+export { migrate } from "./migrate.js";
+export {
+  toCheckstyle,
+  toCodeclimate,
+  toGithubAnnotations,
+  toJunit,
+} from "./ci-outputs.js";
 export { sha256Hex } from "./sha256.js";

@@ -7,11 +7,17 @@ import { fileURLToPath } from "node:url";
 import {
   SCHEMA_VERSION,
   VERSION,
+  applyFixes,
   canonicalJson,
   contentKey,
   evaluatePolicy,
+  migrate,
+  negotiateSchema,
   parseDiagnostic,
+  profileTrust,
   sha256Hex,
+  toAgentContext,
+  toGithubAnnotations,
   toSarif,
   validate,
 } from "../src/browser.js";
@@ -82,6 +88,41 @@ test("browser entry evaluates policy and projects SARIF", () => {
     ],
   }) as { runs: Array<{ results: Array<{ ruleId: string }> }> };
   assert.equal(sarif.runs[0].results[0].ruleId, "ACME_PARSE_ERROR");
+});
+
+test("browser entry exposes federation, fix, agent, migration and CI helpers", () => {
+  assert.equal(negotiateSchema(["0.3.0"], ["0.3.0"]), "0.3");
+  assert.equal(profileTrust({}, {}, []), "unsigned");
+  const fixed = applyFixes(
+    { "a.txt": "abc" },
+    [
+      {
+        code: "ACME_FIX",
+        severity: "error",
+        message: "m",
+        source: "acme",
+        fix: {
+          applicability: "safe",
+          edits: [
+            {
+              location: {
+                artifact: "a.txt",
+                range: { start: { offset: 0 }, end: { offset: 1 } },
+              },
+              replacement: "X",
+            },
+          ],
+        },
+      },
+    ],
+  );
+  assert.equal(fixed.sources["a.txt"], "Xbc");
+  assert.ok(toAgentContext([]).startsWith("precono diagnostics: 0 of 0"));
+  assert.deepEqual(migrate({ document: "a.adoc", line: 1 }), {
+    artifact: "a.adoc",
+    range: { start: { line: 1 }, end: { line: 1 } },
+  });
+  assert.equal(toGithubAnnotations([]), "");
 });
 
 test("browser entry module graph has no Node built-in imports", () => {
