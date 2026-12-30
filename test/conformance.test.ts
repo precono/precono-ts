@@ -30,6 +30,7 @@ import {
   escalateMultiplicity,
   evaluatePolicy,
   filterByArtifacts,
+  fromSarif,
   locationToJson,
   logEventToJson,
   migrate,
@@ -150,7 +151,7 @@ test("manifest matches schema version", () => {
 test("manifest lists existing vector files", () => {
   const manifest = load("manifest.json");
   const files = Object.values<string>(manifest.files);
-  assert.equal(files.length, 17);
+  assert.equal(files.length, 18);
   for (const file of files) {
     assert.ok(fs.existsSync(path.join(suiteDir, file)), file);
   }
@@ -547,6 +548,12 @@ test("agent context vectors", () => {
 test("migration vectors", () => {
   for (const vector of load("vectors/migrate.json").cases) {
     assert.deepEqual(migrate(vector.input), vector.output, vector.id);
+  }
+});
+
+test("SARIF import vectors", () => {
+  for (const vector of load("vectors/sarif_import.json").cases) {
+    assert.deepEqual(fromSarif(vector.input), vector.output, vector.id);
   }
 });
 

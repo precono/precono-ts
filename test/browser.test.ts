@@ -11,6 +11,7 @@ import {
   canonicalJson,
   contentKey,
   evaluatePolicy,
+  fromSarif,
   migrate,
   negotiateSchema,
   parseDiagnostic,
@@ -122,6 +123,30 @@ test("browser entry exposes federation, fix, agent, migration and CI helpers", (
     artifact: "a.adoc",
     range: { start: { line: 1 }, end: { line: 1 } },
   });
+  assert.deepEqual(
+    fromSarif({
+      runs: [
+        {
+          tool: { driver: { name: "linter" } },
+          results: [
+            { ruleId: "r1", level: "note", message: { text: "note" } },
+          ],
+        },
+      ],
+    }),
+    {
+      schema_version: "0.3.0",
+      diagnostics: [
+        {
+          code: "R1",
+          severity: "info",
+          message: "note",
+          source: "linter",
+          metadata: { sarif_rule_id: "r1" },
+        },
+      ],
+    },
+  );
   assert.equal(toGithubAnnotations([]), "");
 });
 
