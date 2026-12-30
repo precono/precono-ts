@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 
 import {
   PreconoValidationError,
+  applyFixes,
   canonicalJson,
+  migrate,
   decodeStream,
   parseChannel,
   parseDiagnostic,
@@ -148,5 +150,43 @@ test("random valid diagnostics round-trip idempotently", () => {
     const parsed = parseDiagnostic(document);
     const serialized = JSON.parse(JSON.stringify(parsed)) as Record<string, unknown>;
     assert.deepEqual(serialized, parsed);
+  }
+});
+
+test("wave-3 property invariants on random documents", () => {
+  const rng = makeRng(SEED + 5);
+  const targets = [
+    "diagnostic",
+    "location",
+    "channel",
+    "log_event",
+    "diagnostics",
+    "provenance",
+    "stream_envelope",
+    "policy",
+  ];
+  const sources = { "a.txt": "hello 😀 world" };
+  for (let i = 0; i < 80; i += 1) {
+    const value = randomJson(rng);
+    for (const target of targets) {
+      assert.ok(Array.isArray(validate(target, value)));
+    }
+    const canonical = canonicalJson(value);
+    assert.equal(canonicalJson(JSON.parse(canonical)), canonical);
+    const migrated = migrate(value);
+    assert.deepEqual(migrate(migrated), migrated);
+    const items = Array.isArray(value) ? value : [value];
+    const diagnostics = items.filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" && item !== null && !Array.isArray(item),
+    );
+    try {
+      const result = applyFixes(sources, diagnostics as never, true);
+      assert.equal(typeof result.applied, "number");
+      assert.equal(typeof result.skipped, "number");
+      assert.equal(result.sources["a.txt"] !== undefined, true);
+    } catch (error) {
+      assert.ok(error instanceof PreconoValidationError);
+    }
   }
 });
