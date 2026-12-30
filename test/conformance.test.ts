@@ -15,6 +15,7 @@ import {
   SEVERITIES,
   STATUSES,
   applyPolicy,
+  applyFixes,
   attestation,
   canonicalJson,
   channelToJson,
@@ -31,6 +32,8 @@ import {
   filterByArtifacts,
   locationToJson,
   logEventToJson,
+  migrate,
+  negotiateSchema,
   parseChannel,
   parseDiagnostic,
   parseDiagnostics,
@@ -41,9 +44,15 @@ import {
   parseStreamEnvelope,
   policyToJson,
   profileDigest,
+  profileTrust,
   provenanceToJson,
   sinkFromEnv,
   streamEnvelopeToJson,
+  toAgentContext,
+  toCheckstyle,
+  toCodeclimate,
+  toGithubAnnotations,
+  toJunit,
   toLsp,
   toLspCodeActions,
   toOtlp,
@@ -141,7 +150,7 @@ test("manifest matches schema version", () => {
 test("manifest lists existing vector files", () => {
   const manifest = load("manifest.json");
   const files = Object.values<string>(manifest.files);
-  assert.equal(files.length, 12);
+  assert.equal(files.length, 17);
   for (const file of files) {
     assert.ok(fs.existsSync(path.join(suiteDir, file)), file);
   }
@@ -489,5 +498,77 @@ test("stream vectors", () => {
       default:
         throw new Error(`${vector.id}: unknown stream operation ${vector.operation}`);
     }
+  }
+});
+
+test("federation vectors", () => {
+  for (const vector of load("vectors/federation.json").cases) {
+    switch (vector.operation) {
+      case "negotiate_schema":
+        assert.equal(
+          negotiateSchema(vector.offered, vector.supported),
+          vector.output,
+          vector.id,
+        );
+        break;
+      case "profile_trust":
+        assert.equal(
+          profileTrust(vector.profile, vector.trusted_keys, vector.revoked_keyids),
+          vector.output,
+          vector.id,
+        );
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown federation operation ${vector.operation}`);
+    }
+  }
+});
+
+test("fix applier vectors", () => {
+  for (const vector of load("vectors/fixes.json").cases) {
+    assert.deepEqual(
+      applyFixes(vector.sources, vector.diagnostics, vector.unsafe === true),
+      vector.output,
+      vector.id,
+    );
+  }
+});
+
+test("agent context vectors", () => {
+  for (const vector of load("vectors/agent.json").cases) {
+    assert.equal(
+      toAgentContext(vector.diagnostics, vector.budget),
+      vector.output,
+      vector.id,
+    );
+  }
+});
+
+test("migration vectors", () => {
+  for (const vector of load("vectors/migrate.json").cases) {
+    assert.deepEqual(migrate(vector.input), vector.output, vector.id);
+  }
+});
+
+test("CI output vectors", () => {
+  for (const vector of load("vectors/ci_outputs.json").cases) {
+    let output: string;
+    switch (vector.operation) {
+      case "github_annotations":
+        output = toGithubAnnotations(vector.diagnostics);
+        break;
+      case "junit":
+        output = toJunit(vector.diagnostics);
+        break;
+      case "checkstyle":
+        output = toCheckstyle(vector.diagnostics);
+        break;
+      case "codeclimate":
+        output = toCodeclimate(vector.diagnostics);
+        break;
+      default:
+        throw new Error(`${vector.id}: unknown CI output operation ${vector.operation}`);
+    }
+    assert.equal(output, vector.output, vector.id);
   }
 });

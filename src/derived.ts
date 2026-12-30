@@ -28,7 +28,7 @@ export type DiagnosticsListInput =
   | Diagnostics
   | { diagnostics?: unknown };
 
-function toDiagnosticList(input: DiagnosticsListInput): Diagnostic[] {
+export function toDiagnosticList(input: DiagnosticsListInput): Diagnostic[] {
   if (Array.isArray(input)) {
     return input.map(ensureDiagnostic);
   }
