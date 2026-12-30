@@ -1,6 +1,6 @@
 {
   "name": "precono",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "TypeScript runtime for Precono \u2014 diagnostics, channels and schema-driven messages (stdlib only)",
   "type": "module",
   "main": "dist/index.js",
