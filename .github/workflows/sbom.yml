@@ -4,25 +4,61 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the SBOM to (e.g. v0.1.4)"
+        required: false
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   sbom:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - name: Export dependency-graph SBOM
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/${{ github.repository }}/dependency-graph/sbom" > sbom.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.sha }}
+          path: release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          sparse-checkout: scripts
+          path: tools
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+      - name: Generate CycloneDX SBOM
+        run: node tools/scripts/generate-sbom.mjs release/package.json release/package-lock.json sbom.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom
           path: sbom.json
           if-no-files-found: error
-      - name: Attach SBOM to the release
-        if: github.event_name == 'release'
+      - name: Attest SBOM
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: sbom.json
+      - name: Attach SBOM to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" sbom.json --clobber
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          if [ -z "${TAG}" ]; then
+            echo "error: a release tag is required" >&2
+            exit 1
+          fi
+          staging="$(mktemp -d)"
+          gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --dir "$staging" --clobber
+          cp sbom.json "$staging/sbom.json"
+          (
+            cd "$staging"
+            files="$(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort)"
+            printf '%s\n' "${files}" | xargs -r sha256sum -- > SHA256SUMS
+          )
+          gh release upload "$TAG" "$staging/sbom.json" "$staging/SHA256SUMS" --repo "${GITHUB_REPOSITORY}" --clobber
