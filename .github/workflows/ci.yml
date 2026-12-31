@@ -62,7 +62,7 @@ jobs:
             }
             console.log("installed precono", VERSION, "schema from", schemaDir());
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: precono-npm-package
           path: precono-*.tgz
@@ -80,7 +80,7 @@ jobs:
       - run: npm ci
       - name: Build API documentation
         run: npx --yes typedoc@0.28.14 --out doc/api --entryPoints src/index.ts src/browser.ts --tsconfig tsconfig.json --skipErrorChecking
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: precono-typedoc
           path: doc/api
