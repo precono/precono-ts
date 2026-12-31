@@ -15,6 +15,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +26,33 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
       - run: npm test
+      - name: Pack release artifacts, SBOM and checksums
+        run: |
+          mkdir -p release-dist
+          npm pack --pack-destination release-dist
+          node scripts/generate-sbom.mjs package.json package-lock.json release-dist/sbom.json
+          (cd release-dist && sha256sum -- precono-*.tgz sbom.json > SHA256SUMS)
+      - name: Attest release artifacts
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: release-dist/
+          if-no-files-found: error
+      - name: Check whether the version is already published
+        id: published
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if curl -fsSL -A "precono-release-workflow" "https://registry.npmjs.org/precono/${version}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "precono ${version} is already on npm; skipping publish"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to npm (Trusted Publishing with provenance)
+        if: steps.published.outputs.exists != 'true'
         run: npm publish --provenance --access public
 
   github-release:
@@ -33,19 +60,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Create GitHub release
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: release-dist/
+      - name: Create GitHub release and attach npm artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p 'require("./package.json").version')"
           tag="v${version}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "release $tag already exists"
-          else
+          if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
           fi
+          gh release upload "$tag" release-dist/* --clobber
