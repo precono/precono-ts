@@ -43,7 +43,7 @@
   "private": false,
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.6.0"
+    "typescript": "^7.1.2"
   },
   "bin": {
     "precono": "dist/cli.js"
