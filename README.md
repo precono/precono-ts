@@ -349,7 +349,11 @@ CI builds and tests the package, packs the tarball, verifies that `dist/` and
 and smoke-tests it, then uploads the tarball as the `precono-npm-package`
 artifact. The Release workflow (`.github/workflows/release.yml`) runs
 `npm publish --provenance --access public` using npm Trusted Publishing (OIDC,
-`id-token: write`); the repository must be registered as a trusted publisher
+`id-token: write`), and attaches the packed npm tarball, a deterministic
+CycloneDX 1.5 `sbom.json` and `SHA256SUMS` to the GitHub release with
+build-provenance attestations; the publish step is idempotent for
+re-dispatching an already-published version. The repository must be registered
+as a trusted publisher
 for the `precono` package on npmjs.com (workflow `release.yml`, environment
 `release`). If Trusted Publishing is not available, set an `NPM_TOKEN` secret
 and pass it as `NODE_AUTH_TOKEN` to the publish step instead.
