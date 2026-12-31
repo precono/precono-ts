@@ -1,7 +1,7 @@
 {
   "name": "precono",
   "version": "0.1.4",
-  "description": "TypeScript runtime for Precono \u2014 diagnostics, channels and schema-driven messages (stdlib only)",
+  "description": "TypeScript runtime for Precono — diagnostics, channels and schema-driven messages (stdlib only)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -43,7 +43,7 @@
   "private": false,
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "^5.6.0"
+    "typescript": "^7.1.2"
   },
   "bin": {
     "precono": "dist/cli.js"
