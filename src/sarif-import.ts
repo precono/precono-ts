@@ -45,7 +45,11 @@ function normalizeIdentifier(raw: string, lower: boolean): string {
       out += "_";
     }
   }
-  const trimmed = out.replace(/^_+|_+$/g, "");
+  let start = 0;
+  let end = out.length;
+  while (start < end && out.charCodeAt(start) === 95) start += 1;
+  while (end > start && out.charCodeAt(end - 1) === 95) end -= 1;
+  const trimmed = out.slice(start, end);
   const first = trimmed.codePointAt(0);
   if (lower) {
     if (trimmed === "") return DEFAULT_SOURCE;
