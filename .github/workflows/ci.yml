@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - name: Coverage (Node built-in)
         if: matrix.os == 'ubuntu-latest'
@@ -50,10 +50,9 @@ jobs:
           grep -qx 'package/precono-schema/schema/diagnostic.schema.json' pack-contents.txt
       - name: Smoke-test the packed tarball in a clean directory
         run: |
-          mkdir -p "$RUNNER_TEMP/smoke"
+          mkdir -p "$RUNNER_TEMP/smoke/node_modules/precono"
+          tar -xzf "$GITHUB_WORKSPACE"/precono-*.tgz             --strip-components=1 -C "$RUNNER_TEMP/smoke/node_modules/precono"
           cd "$RUNNER_TEMP/smoke"
-          npm init -y
-          npm install "$GITHUB_WORKSPACE"/precono-*.tgz
           node --input-type=module -e '
             import { VERSION, schemaDir, validate } from "precono";
             const errors = validate("diagnostic", { code: "ACME_PARSE_ERROR", severity: "critical", message: "m", source: "acme" });
