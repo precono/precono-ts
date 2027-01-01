@@ -1,9 +1,14 @@
 /** RFC 8785 JSON Canonicalization Scheme (JCS) for Precono messages. */
 
+import { coreCanonicalJson, jsonText } from "./core-wasm.js";
 import { isPlainObject } from "./validation.js";
 
 /** Return the RFC 8785 (JCS) canonical JSON text for `value`. */
 export function canonicalJson(value: unknown): string {
+  const payload = jsonText(value);
+  if (payload !== undefined) {
+    return coreCanonicalJson(payload);
+  }
   if (value === null) return "null";
   const kind = typeof value;
   if (kind === "boolean") return value ? "true" : "false";
