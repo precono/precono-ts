@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
@@ -35,6 +38,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
@@ -47,6 +53,8 @@ jobs:
           tar -tzf precono-*.tgz | tee pack-contents.txt
           grep -qx 'package/dist/index.js' pack-contents.txt
           grep -qx 'package/dist/index.d.ts' pack-contents.txt
+          grep -qx 'package/dist/core-wasm.generated.js' pack-contents.txt
+          grep -qx 'package/dist/core-wasm.js' pack-contents.txt
           grep -qx 'package/precono-schema/schema/enums.json' pack-contents.txt
           grep -qx 'package/precono-schema/schema/diagnostic.schema.json' pack-contents.txt
       - name: Smoke-test the packed tarball in a clean directory
@@ -55,12 +63,19 @@ jobs:
           tar -xzf "$GITHUB_WORKSPACE"/precono-*.tgz             --strip-components=1 -C "$RUNNER_TEMP/smoke/node_modules/precono"
           cd "$RUNNER_TEMP/smoke"
           node --input-type=module -e '
-            import { VERSION, schemaDir, validate } from "precono";
+            import { VERSION, schemaDir, validate, canonicalJson } from "precono";
+            import { wasmCoreSchemaVersion } from "./node_modules/precono/dist/core-wasm.js";
+            if (wasmCoreSchemaVersion() !== "0.3.0") {
+              throw new Error("wasm Rust core not loaded: " + wasmCoreSchemaVersion());
+            }
             const errors = validate("diagnostic", { code: "ACME_PARSE_ERROR", severity: "critical", message: "m", source: "acme" });
             if (errors.length !== 1 || errors[0].keyword !== "enum") {
               throw new Error("unexpected validation result: " + JSON.stringify(errors));
             }
-            console.log("installed precono", VERSION, "schema from", schemaDir());
+            if (canonicalJson({ b: 6e86, a: 1 }) !== "{\"a\":1,\"b\":6e+86}") {
+              throw new Error("unexpected canonical JSON: " + canonicalJson({ b: 6e86, a: 1 }));
+            }
+            console.log("installed precono", VERSION, "wasm core", wasmCoreSchemaVersion(), "schema from", schemaDir());
           '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -74,10 +89,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
       - run: npm ci
+      - name: Build the Rust core WASM artifact
+        run: npm run build:wasm
       - name: Build API documentation
         run: npx --yes typedoc@0.28.14 --out doc/api --entryPoints src/index.ts src/browser.ts --tsconfig tsconfig.json --skipErrorChecking
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

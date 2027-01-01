@@ -3,3 +3,6 @@ dist/
 dist-test/
 *.tsbuildinfo
 .DS_Store
+wasm/target/
+src/core-wasm.generated.ts
+*.tgz

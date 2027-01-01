@@ -2,6 +2,12 @@
  * Schema-driven validation and profile-registry checks for Precono.
  */
 
+import {
+  coreValidate,
+  coreValidateProfile,
+  coreValidateWithRegistry,
+  jsonText,
+} from "./core-wasm.js";
 import { documentFor, resolveRef } from "./schema-core.js";
 import type { ValidationError } from "./validation-error.js";
 
@@ -204,6 +210,10 @@ function validateStreamEnvelopeMessage(value: unknown, envelopeErrors: Validatio
 /** Validate a JSON-shaped value against the schema for `target`. */
 export function validate(target: string, value: unknown): ValidationError[] {
   const document = documentFor(target);
+  const payload = jsonText(value);
+  if (payload !== undefined) {
+    return coreValidate(target, payload);
+  }
   const errors = validateNode(document, value, "", document);
   if (target === "stream_envelope") {
     const seen = new Set(errors.map((error) => `${error.pointer}|${error.keyword}`));
@@ -274,6 +284,10 @@ function profileLint(profile: Record<string, unknown>): ValidationError[] {
 
 /** Validate a profile fragment: metaschema plus namespace ownership lint. */
 export function validateProfile(profile: unknown): ValidationError[] {
+  const payload = jsonText(profile);
+  if (payload !== undefined) {
+    return coreValidateProfile(payload);
+  }
   if (!isPlainObject(profile)) {
     return [{ pointer: "", keyword: "type" }];
   }
@@ -411,5 +425,16 @@ export function validateWithRegistry(
   profiles: unknown[],
   options: RegistryValidationOptions = {},
 ): ValidationError[] {
+  documentFor(target);
+  const valuePayload = jsonText(value);
+  const profilesPayload = jsonText(profiles);
+  if (valuePayload !== undefined && profilesPayload !== undefined) {
+    return coreValidateWithRegistry(
+      target,
+      valuePayload,
+      profilesPayload,
+      options.strict === true,
+    );
+  }
   return [...validate(target, value), ...registryErrors(target, value, profiles, options)];
 }

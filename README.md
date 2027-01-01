@@ -3,14 +3,17 @@
 TypeScript runtime for **Precono** — the shared core data model for harmonized
 diagnostics and logging channels in multi-library toolchains.
 
-Stdlib only: `node:fs`, `node:path`, `node:url`, `node:crypto` (no runtime
-dependencies).
+Schema validation, profile lint/registry checks and RFC 8785 canonical JSON run
+in the Rust `precono-rs` core compiled to WebAssembly and embedded in the
+package. The JavaScript runtime uses only Node built-ins (`node:fs`,
+`node:path`, `node:url`, `node:crypto`) with no runtime dependencies.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/` | Typed models, schema loader, validation engine, registry, policy, projections, stream helpers and CLI. |
+| `src/` | Typed models, schema loader, validation engine (Rust core via WebAssembly), registry, policy, projections, stream helpers and CLI. |
+| `wasm/` | Rust crate compiling the `precono-rs` core to `wasm32-unknown-unknown`. |
 | `precono-schema/` | Submodule: `precono/precono-schema` (JSON Schema, enums, dictionary, profiles). |
 | `testsuite/` | Submodule: `precono/precono-testsuite` (shared conformance vectors). |
 | `test/` | `node --test` suite running the shared vectors plus model/API/CLI tests. |
@@ -320,6 +323,11 @@ validation/parse error, `2` usage/IO error.
 
 ## Tests
 
+Building and testing from source requires a Rust toolchain with the
+`wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`);
+`npm run build` (run by `npm test`) rebuilds `src/core-wasm.generated.ts` from
+`wasm/` before compiling TypeScript.
+
 ```sh
 git submodule update --init
 npm install
@@ -339,10 +347,19 @@ npm pack          # builds dist/ and packs precono-<version>.tgz
 ```
 
 The tarball contains the compiled JavaScript and type declarations (`dist/`,
-including `dist/cli.js`) plus the JSON Schema contract
+including `dist/cli.js` and the base64-embedded WebAssembly Rust core in
+`dist/core-wasm.generated.js`) plus the JSON Schema contract
 (`precono-schema/schema/`), which the runtime locates relative to the installed
 package, so an installed package is self-contained with no runtime
-dependencies.
+dependencies. Schema validation, profile lint/registry checks and RFC 8785
+canonical JSON run in the Rust `precono-rs` core compiled to WebAssembly and
+loaded synchronously in both the Node and browser entries; non-JSON values
+fall back to the TypeScript implementation.
+
+Building from source requires a Rust toolchain with the
+`wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`);
+`npm run build:wasm` rebuilds `src/core-wasm.generated.ts` from `wasm/` before
+`tsc`.
 
 CI builds and tests the package, packs the tarball, verifies that `dist/` and
 `precono-schema/schema/` are present, installs the tarball in a clean directory
