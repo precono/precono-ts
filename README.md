@@ -8,6 +8,8 @@ in the Rust `precono-rs` core compiled to WebAssembly and embedded in the
 package. The JavaScript runtime uses only Node built-ins (`node:fs`,
 `node:path`, `node:url`, `node:crypto`) with no runtime dependencies.
 
+The TypeScript runtime claims the `core` conformance class.
+
 ## Layout
 
 | Path | Purpose |
