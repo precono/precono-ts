@@ -27,6 +27,7 @@ jobs:
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
       - run: npm ci
       - run: npm test
       - name: Pack release artifacts, SBOM and checksums
@@ -41,9 +42,11 @@ jobs:
         with:
           subject-path: release-dist/*
       - name: Stage provenance attestation bundle
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
         run: |
-          cp "${{ steps.attest.outputs.bundle-path }}" release-dist/provenance.sigstore.json
-          cp "${{ steps.attest.outputs.bundle-path }}" release-dist/provenance.intoto.jsonl
+          cp "$BUNDLE_PATH" release-dist/provenance.sigstore.json
+          cp "$BUNDLE_PATH" release-dist/provenance.intoto.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist
@@ -74,6 +77,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
+          package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
