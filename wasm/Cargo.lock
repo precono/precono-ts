@@ -25,9 +25,9 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "precono"
-version = "0.1.9"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b78f14057056799c1b59404ff25883a317a8a1fc8c2835208ef62a468a665e9"
+checksum = "352089f8c160ede6ef42379be67f1879ba163f680dc8a0b92792145eae28cfb1"
 dependencies = [
  "regex",
  "serde",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "precono-wasm"
-version = "0.1.6"
+version = "0.3.0"
 dependencies = [
  "precono",
  "serde_json",
